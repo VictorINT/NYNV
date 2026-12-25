@@ -39,7 +39,7 @@ before(async () => {
       select current_setting('request.jwt.claim.role', true)
     $$;
   `);
-  for (const migration of ['202612250001_organizer.sql', '202612250002_reminders.sql']) {
+  for (const migration of ['20261225193900_organizer.sql', '20261225193914_reminders.sql']) {
     await db.exec(await readFile(new URL(`../supabase/migrations/${migration}`, import.meta.url), 'utf8'));
   }
   await db.query("insert into auth.users values ($1,'owner@example.test',now()),($2,'other@example.test',now())", [owner, other]);
