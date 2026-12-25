@@ -1,0 +1,200 @@
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
+import { after, before, test } from 'node:test';
+import { PGlite } from '@electric-sql/pglite';
+import worker from '../chatgpt-site/worker/index.js';
+
+const db = new PGlite();
+const owner = randomUUID();
+const other = randomUUID();
+let sport;
+let tracked;
+const iso = (value) => new Date(value).toISOString();
+
+async function role(name, user = '') {
+  await db.exec('reset role');
+  await db.query("select set_config('request.jwt.claim.role', $1, false), set_config('request.jwt.claim.sub', $2, false)", [name, user]);
+  await db.exec(`set role ${name}`);
+}
+
+async function organizer(action, payload = {}) {
+  const { rows } = await db.query('select public.organizer($1,$2) as data', [action, payload]);
+  return rows[0].data;
+}
+
+before(async () => {
+  await db.exec(`
+    create role anon;
+    create role authenticated;
+    create role service_role;
+    create role supabase_auth_admin;
+    create schema auth;
+    create table auth.users(id uuid primary key, email text, email_confirmed_at timestamptz);
+    create table auth.identities(user_id uuid references auth.users, provider text, identity_data jsonb);
+    create function auth.uid() returns uuid language sql stable as $$
+      select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid
+    $$;
+    create function auth.role() returns text language sql stable as $$
+      select current_setting('request.jwt.claim.role', true)
+    $$;
+  `);
+  for (const migration of ['202612250001_organizer.sql', '202612250002_reminders.sql']) {
+    await db.exec(await readFile(new URL(`../supabase/migrations/${migration}`, import.meta.url), 'utf8'));
+  }
+  await db.query("insert into auth.users values ($1,'owner@example.test',now()),($2,'other@example.test',now())", [owner, other]);
+  await db.query(`insert into auth.identities values
+    ($1,'google','{"email":"owner@example.test","email_verified":true}'),
+    ($2,'google','{"email":"other@example.test","email_verified":true}')`, [owner, other]);
+  await db.exec("insert into organizer_private.settings(owner_email) values ('owner@example.test')");
+});
+
+after(() => db.close());
+
+test('auth hooks and RPC reject anonymous, alternate, and unverified users', async () => {
+  await role('supabase_auth_admin');
+  const before = async (email, provider, verified) => (await db.query('select organizer_before_user_created($1) as data', [{
+    user: { email, app_metadata: { provider }, user_metadata: { email_verified: verified } },
+  }])).rows[0].data;
+  assert.deepEqual(await before('owner@example.test', 'google', true), {});
+  assert.equal((await before('other@example.test', 'google', true)).error.http_code, 403);
+  assert.equal((await before('owner@example.test', 'google', false)).error.http_code, 403);
+  assert.equal((await before('owner@example.test', 'email', true)).error.http_code, 403);
+  const claims = { sub: owner };
+  const token = async (user_id) => (await db.query('select organizer_access_token($1) as data', [{ user_id, claims }])).rows[0].data;
+  assert.deepEqual(await token(owner), { claims });
+  assert.equal((await token(other)).error.http_code, 403);
+  await role('anon');
+  for (const action of ['snapshot', 'save']) await assert.rejects(organizer(action), { code: '42501' });
+  await role('authenticated', other);
+  for (const action of ['snapshot', 'save']) await assert.rejects(organizer(action), { code: '42501' });
+  await role('authenticated', owner);
+  await assert.rejects(db.exec('select * from organizer_private.entries'), { code: '42501' });
+  await assert.rejects(db.exec('select * from organizer_claim_reminders()'), { code: '42501' });
+  await db.exec('reset role');
+  await db.query("update auth.identities set identity_data = jsonb_set(identity_data,'{email_verified}','false') where user_id=$1", [owner]);
+  await role('authenticated', owner);
+  await assert.rejects(organizer('snapshot'), { code: '42501' });
+  await db.exec('reset role');
+  await db.query("update auth.identities set identity_data = jsonb_set(identity_data,'{email_verified}','true') where user_id=$1", [owner]);
+});
+
+test('starter goals, mixed capture, invalid inputs, retries, Inbox correction and lookup', async () => {
+  await role('authenticated', owner);
+  const initial = await organizer('snapshot');
+  assert.equal(initial.domains[0].name, 'Sport și sănătate');
+  sport = initial.domains[0].id;
+  assert.deepEqual(initial.entries.map(({ goal_key }) => goal_key).sort(), ['gym', 'nutrition']);
+  const study = (await organizer('domain_add', { name: 'Studiu' })).id;
+  const [checkin] = await organizer('save', { items: [
+    { request_id: randomUUID(), kind: 'checkin', title: 'Pagini citite', domain_id: study, day: '2027-01-10', value: 20 },
+  ] });
+  assert.equal(checkin.entry.value, 20);
+  await organizer('daily_goal', { goal: 'gym', count: 2 });
+  await organizer('daily_goal', { goal: 'gym', count: 2 });
+  assert.equal((await organizer('snapshot')).entries.filter((entry) => entry.kind === 'checkin' && entry.goal_key === 'gym').length, 1);
+  await organizer('daily_goal', { goal: 'gym', count: 0 });
+
+  await role('service_role');
+  const original = '  Vezi ce era cu documentarul de la Ana.\n';
+  const items = [
+    { request_id: randomUUID(), kind: 'watch', title: 'Documentar despre munți' },
+    { request_id: randomUUID(), kind: 'task', title: 'Pregătește geanta', domain_id: sport, day: '2027-01-10' },
+    { request_id: randomUUID(), kind: 'inbox', title: 'Documentar menționat de Ana', original_text: original },
+    { request_id: randomUUID(), kind: 'event', title: 'Oră ambiguă', starts_at: '2027-10-31T03:30' },
+    { request_id: randomUUID(), kind: 'task', title: 'Domeniu inexistent', domain_id: randomUUID() },
+  ];
+  const batch = await organizer('save', { items });
+  assert.ok(batch.slice(0, 3).every((item) => item.entry));
+  assert.ok(batch.slice(3).every((item) => item.error));
+  assert.deepEqual(await organizer('save', { items }), batch);
+  const id = batch[2].entry.id;
+  await role('authenticated', owner);
+  const [move] = await organizer('save', { items: [{ request_id: randomUUID(), id, kind: 'watch', notes: 'De căutat cu Ana' }] });
+  assert.equal(move.entry.id, id);
+  assert.equal(move.entry.original_text, original);
+  assert.equal((await organizer('snapshot')).entries.find((entry) => entry.id === id).kind, 'watch');
+  await role('service_role');
+  assert.equal((await organizer('search', { kind: 'watch', query: 'cu ana' }))[0].id, id);
+  assert.equal((await organizer('get', { id })).original_text, original);
+});
+
+test('rescheduling keeps one calendar entry and invalidates the previous reminder lease', async () => {
+  await role('authenticated', owner);
+  const endpoint = {
+    endpoint: 'https://web.push.apple.com/test',
+    keys: { p256dh: 'A'.repeat(87), auth: 'B'.repeat(22) },
+  };
+  await db.query('select organizer_subscription($1,true)', [endpoint]);
+  const firstTime = new Date(Date.now() + 15 * 60_000).toISOString();
+  const nextTime = new Date(Date.now() + 3 * 60 * 60_000).toISOString();
+  const match = {
+    kind: 'event', title: 'Meci de probă', tracking_key: 'test:meci-123',
+    source_url: 'https://example.test/meci', starts_at: firstTime,
+  };
+  await role('service_role');
+  const [first] = await organizer('save', { items: [{ ...match, request_id: randomUUID() }] });
+  tracked = first.entry;
+  assert.equal(first.entry.reminder_minutes, 30);
+  const claim = async () => (await db.exec('select * from organizer_claim_reminders()'))[0].rows;
+  const old = (await claim())[0];
+  assert.equal(old.entry_id, first.entry.id);
+  assert.equal((await claim()).length, 0);
+  const target = async (job) => (await db.query('select organizer_reminder_target($1,$2,$3,$4) as data',
+    [job.entry_id, job.subscription_id, job.revision, job.attempt])).rows[0].data;
+  assert.equal((await target(old)).endpoint, endpoint.endpoint);
+
+  await role('authenticated', owner);
+  await organizer('save', { items: [{ id: tracked.id, request_id: randomUUID(), reminder_minutes: 45 }] });
+  await role('service_role');
+  const [next] = await organizer('save', { items: [{ ...match, request_id: randomUUID(), starts_at: nextTime }] });
+  assert.equal(next.entry.id, tracked.id);
+  assert.equal(next.entry.reminder_minutes, 45);
+  assert.equal(iso(next.entry.reminder_at), new Date(Date.parse(nextTime) - 45 * 60_000).toISOString());
+  assert.equal(await target(old), null);
+  assert.equal((await claim()).length, 0);
+  const [due] = await organizer('save', { items: [{ ...match, request_id: randomUUID(), starts_at: firstTime }] });
+  const current = (await claim())[0];
+  assert.equal(current.entry_id, due.entry.id);
+  const currentTarget = await target(current);
+  assert.equal(iso(currentTarget.starts_at), firstTime);
+  await db.query("select organizer_finish_reminder($1,$2,$3,$4,'sent')",
+    [current.entry_id, current.subscription_id, current.revision, current.attempt]);
+  assert.equal((await claim()).length, 0);
+  assert.equal((await organizer('search', { kind: 'event', query: 'meci de probă' })).length, 1);
+
+  await role('authenticated', owner);
+  await organizer('save', { items: [{ id: tracked.id, request_id: randomUUID(), reminder_minutes: null }] });
+  await role('service_role');
+  const [disabled] = await organizer('save', { items: [{ ...match, request_id: randomUUID(), starts_at: nextTime }] });
+  assert.equal(disabled.entry.reminder_at, null);
+});
+
+test('Site MCP rejects other accounts and returns the persisted event link to the owner', async (context) => {
+  await role('service_role');
+  const env = {
+    OWNER_CHAT_EMAIL: 'account@example.test', ORGANIZER_BACKEND_URL: 'https://backend.example.test',
+    ORGANIZER_APP_URL: 'https://pages.example.test/NYNV/', ORGANIZER_CHAT_TOKEN: 'test-only',
+  };
+  const post = async (email, method, params) => {
+    const headers = email ? { 'oai-authenticated-user-id': 'site-user', 'oai-authenticated-user-email': email } : {};
+    return (await worker.fetch(new Request('https://site.example.test/mcp', {
+      method: 'POST', headers, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
+    }), env)).json();
+  };
+  assert.equal((await post(null, 'tools/list')).result.tools.length, 5);
+  assert.equal((await post('other@example.test', 'tools/call', { name: 'lista_domenii' })).result.isError, true);
+  context.mock.method(globalThis, 'fetch', async (url, init) => {
+    assert.equal(url.href, env.ORGANIZER_BACKEND_URL + '/functions/v1/chat');
+    assert.equal(init.headers.Authorization, 'Bearer ' + env.ORGANIZER_CHAT_TOKEN);
+    const { action, payload } = JSON.parse(init.body);
+    return Response.json({ data: await organizer(action, payload) });
+  });
+  const match = {
+    request_id: randomUUID(), tracking_key: 'test:meci-123', title: 'Meci de probă',
+    starts_at: '2027-01-10T20:00:00+02:00', source_url: 'https://example.test/sursa',
+  };
+  const result = await post(env.OWNER_CHAT_EMAIL, 'tools/call', { name: 'actualizeaza_meci', arguments: match });
+  assert.equal(result.result.isError, false);
+  assert.equal(JSON.parse(result.result.content[0].text)[0].entry.url, env.ORGANIZER_APP_URL + '#intrare/' + tracked.id);
+});

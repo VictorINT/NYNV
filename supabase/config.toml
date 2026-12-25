@@ -1,0 +1,7 @@
+project_id = "organizer-2027"
+
+[functions.chat]
+verify_jwt = false
+
+[functions.reminders]
+verify_jwt = false

@@ -1,0 +1,11 @@
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import worker from '../dist/server/index.js';
+
+const manifest = JSON.parse(await readFile(new URL('../dist/.openai/hosting.json', import.meta.url), 'utf8'));
+assert.ok(manifest.capabilities.includes('mcp'));
+const response = await worker.fetch(new Request('https://example.test/mcp', {
+  method: 'POST', body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }),
+}), {});
+assert.equal(response.status, 200);
+assert.equal((await response.json()).result.tools.length, 5);
