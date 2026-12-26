@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Temporal } from '@js-temporal/polyfill';
 import {
   Activity, ArrowLeft, ArrowRight, Bell, CalendarDays, Check, Circle, Clapperboard,
-  Dumbbell, Flag, Inbox, Layers3, Leaf, Minus, Plus, Search, Sun,
+  Dumbbell, Flag, Inbox, Layers3, Leaf, ListTodo, Minus, Plus, Search, Sun,
 } from 'lucide-react';
 import { dateLabel, dateOf, domainLabel, entryNotes, entryTitle, kinds, locale, orderScheduled, searchText, timeLabel, weekOf, type Entry, type Goal, type Snapshot } from './model';
 import type { FormOptions } from './EntryForm';
@@ -80,7 +80,7 @@ function Progress({ data, date, onGoal }: Pick<ViewProps, 'data' | 'date' | 'onG
     return <article className="progress-card" key={key}>
       <div className="progress-head">
         <h3><Icon size={17} aria-hidden="true" />{label}</h3>
-        <span className="score">{total} / {target}<span className="sr-only"> {key === 'gym' ? 'workouts' : 'days logged'}</span></span>
+        <span className="score"><strong>{total}</strong> / {target}<span className="sr-only"> {key === 'gym' ? 'workouts' : 'days logged'}</span></span>
       </div>
       <div className="steps" aria-hidden="true">
         {Array.from({ length: target }, (_, index) => <span className={key === 'gym' ? index < total ? 'filled' : '' :
@@ -106,33 +106,43 @@ export function Today({ data, date, onToggle, onGoal }: ViewProps) {
     (entry.day && entry.day < dateKey && !entry.done))).sort((a, b) => Number(a.done) - Number(b.done) || orderScheduled(a, b));
   const upcoming = data.entries.filter((entry) => entry.starts_at && Date.parse(entry.starts_at) >= Date.now())
     .sort(orderScheduled).slice(0, 4);
+  const openTasks = tasks.filter((entry) => !entry.done).length;
   return <>
-    <header className="view-heading today-heading">
-      <div><p className="date-line">{dateLabel(dateKey, { weekday: 'long', day: 'numeric', month: 'long' })}</p><h1>Today</h1></div>
-      <div className="weekstrip" aria-label="Current week">
+    <header className="today-heading">
+      <div><h1>Today</h1><p className="date-line">{dateLabel(dateKey, { weekday: 'long', day: 'numeric', month: 'long' })}</p></div>
+      <nav className="weekstrip" aria-label="Current week">
         {week.map((day) => <a key={day.toString()} href={`#calendar/${day}`}
           aria-label={dateLabel(day.toString(), { weekday: 'long', day: 'numeric', month: 'long' })}
           aria-current={day.equals(date) ? 'date' : undefined}>
           <span>{dateLabel(day.toString(), { weekday: 'short' }).replace('.', '')}</span><b>{day.day}</b>
         </a>)}
-      </div>
+      </nav>
     </header>
     <div className="today-grid">
-      <section className="panel">
-        <h2>To do today</h2>
+      <section className="panel today-panel" aria-labelledby="today-tasks">
+        <div className="today-panel-head">
+          <span className="section-icon"><ListTodo size={20} aria-hidden="true" /></span>
+          <h2 id="today-tasks">To do today</h2>
+          {tasks.length > 0 && <span className="open-count">{openTasks} open</span>}
+        </div>
         <EntryList entries={tasks} onToggle={onToggle} empty="No tasks due today." today={dateKey} />
       </section>
-      <section className="panel">
-        <h2>Upcoming</h2>
-        <EntryList entries={upcoming} onToggle={onToggle} empty="No upcoming events." />
-      </section>
-    </div>
-    <section className="weekly">
-      <div className="section-head"><h2>Weekly progress</h2>
-        <span className="week-range">{dateLabel(week[0].toString(), { day: 'numeric', month: 'short' })} – {dateLabel(week[6].toString(), { day: 'numeric', month: 'short' })}</span>
+      <div className="today-side">
+        <section className="panel today-panel" aria-labelledby="today-upcoming">
+          <div className="today-panel-head">
+            <span className="section-icon"><CalendarDays size={20} aria-hidden="true" /></span>
+            <h2 id="today-upcoming">Upcoming</h2>
+          </div>
+          <EntryList entries={upcoming} onToggle={onToggle} empty="No upcoming events." />
+        </section>
+        <section className="weekly today-weekly" aria-labelledby="today-progress">
+          <div className="section-head"><h2 id="today-progress">Weekly progress</h2>
+            <span className="week-range">{dateLabel(week[0].toString(), { day: 'numeric', month: 'short' })} – {dateLabel(week[6].toString(), { day: 'numeric', month: 'short' })}</span>
+          </div>
+          <Progress data={data} date={date} onGoal={onGoal} />
+        </section>
       </div>
-      <Progress data={data} date={date} onGoal={onGoal} />
-    </section>
+    </div>
   </>;
 }
 

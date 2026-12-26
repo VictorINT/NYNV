@@ -227,7 +227,7 @@ function App() {
 
   if (!session) return <div className="login">
     <main className="login-card">
-      <div className="brand login-brand" aria-hidden="true"><span>20<span>27</span></span></div>
+      <div className="brand login-brand" aria-hidden="true"><span className="brand-mark">2027</span></div>
       <h1>Personal organizer</h1>
       {session === undefined ? <p role="status">Checking your session…</p> : <button className="primary" disabled={!client}
         onClick={() => login().catch((problem: Error) => setError(problem.message))}>Continue with Google</button>}
@@ -254,7 +254,7 @@ function App() {
   const close = () => setModal(null);
   return <div className="shell">
     <aside className="sidebar">
-      <div className="brand"><span>20<span>27</span></span><small>Personal<br />organizer</small></div>
+      <div className="brand"><span className="brand-mark">2027</span><small>Personal organizer</small></div>
       <nav className="nav" aria-label="Main navigation">
         {navigation.map(({ path, name, icon: Icon }) => <a key={path} href={`#${path}`} aria-current={page === path ? 'page' : undefined}><Icon size={20} /><span>{name}</span></a>)}
       </nav>
@@ -265,7 +265,7 @@ function App() {
     <div className="workspace">
       <header className="topbar">
         <div className="mobile-identity">
-          <span className="mobile-brand">20<span>27</span></span>
+          <span className="brand-mark">2027</span>
           <button className="icon-btn" type="button" onClick={() => setModal('account')} aria-label="Account"><CircleUserRound size={20} /></button>
         </div>
         <div className="topbar-actions">
