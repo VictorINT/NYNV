@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import type { Session } from '@supabase/supabase-js';
-import { Bell, ChevronLeft, CircleUserRound, LogOut, Plus, Search, X } from 'lucide-react';
+import { Bell, ChevronLeft, CircleAlert, CircleUserRound, LogOut, Plus, Search, X } from 'lucide-react';
 import { addDomain, client, login, markGoal, pushSupported, save, setPush, snapshot, vapidKey } from './api';
 import { EntryForm, type FormOptions } from './EntryForm';
 import { Calendar, Collection, Domains, Today, calendarDate, navigation } from './views';
@@ -229,13 +229,12 @@ function App() {
     <main className="login-card">
       <div className="brand"><span className="brand-mark">2027</span></div>
       <div className="login-content">
-        <h1>Personal<br />organizer</h1>
+        <h1>Personal organizer</h1>
         {session === undefined ? <p role="status">Checking your session…</p> : <button className="primary" disabled={!client}
           onClick={() => login().catch((problem: Error) => setError(problem.message))}>Continue with Google</button>}
         {!client && <p className="feedback">Supabase connection is not configured.</p>}
         {error && <p className="feedback error" role="alert">{error}</p>}
       </div>
-      <div className="ambient-art" aria-hidden="true" />
     </main>
   </div>;
 
@@ -256,32 +255,41 @@ function App() {
   const entry = data?.entries.find((item) => item.id === selected);
   const close = () => setModal(null);
   return <div className="shell">
-    <header className="topbar">
-      <div className="brand"><span className="brand-mark">2027</span></div>
+    <aside className="sidebar">
+      <div className="brand"><span className="brand-mark">2027</span><span className="brand-name">Personal organizer</span></div>
       <nav className="nav" aria-label="Main navigation">
         {navigation.map(({ path, name, icon: Icon }) => <a key={path} href={`#${path}`} aria-current={page === path ? 'page' : undefined}><Icon size={18} aria-hidden="true" /><span>{name}</span></a>)}
       </nav>
-      <div className="topbar-actions">
-        <a className="icon-btn" href="#cauta" aria-label="Search"><Search size={20} /></a>
-        <button className="icon-btn" onClick={() => setModal('push')} aria-label="Notifications"><Bell size={20} /></button>
-        <button className="icon-btn" type="button" onClick={() => setModal('account')} aria-label="Account"><CircleUserRound size={20} /></button>
-        <button className="primary add" disabled={!data} onClick={() => onAdd(addOptions)}><Plus size={19} /> Add</button>
-      </div>
-    </header>
-    <main className="main" ref={mainRef} tabIndex={-1}>
-      {error && <div className="feedback error" role="alert">{error} <button className="text-button" onClick={refresh}>Retry</button></div>}
-      <p className="sr-only" role="status">{notice}</p>
-      {!data && !error && <p role="status">Loading your organizer…</p>}
-      {props && <>
-        {page === 'domenii' ? <Domains {...props} selected={selected} newDomain={() => setModal('domain')} />
-          : page === 'calendar' ? <Calendar {...props} selected={selected} />
-          : page === 'inbox' ? <Collection title="Inbox" entries={data.entries.filter((item) => item.kind === 'inbox')} onToggle={onToggle} />
-          : page === 'de-vazut' ? <Collection title="Watchlist" entries={data.entries.filter((item) => item.kind === 'watch')} onToggle={onToggle} />
-          : page === 'cauta' ? <Collection title="Search" entries={data.entries} onToggle={onToggle} query={query} onQuery={setQuery} />
-          : page === 'intrare' ? <EntryDetail entry={entry} data={data} onEdit={() => entry && onAdd({ entry })} />
-          : <Today {...props} />}
-      </>}
-    </main>
+    </aside>
+    <div className="workspace">
+      <header className="topbar">
+        <div className="mobile-brand" aria-hidden="true">2027</div>
+        <a className="search-link icon-btn" href="#cauta" aria-label="Search"><Search size={19} /><span>Search</span></a>
+        <div className="topbar-actions">
+          <button className="icon-btn" onClick={() => setModal('push')} aria-label="Notifications"><Bell size={20} /></button>
+          <button className="icon-btn" type="button" onClick={() => setModal('account')} aria-label="Account"><CircleUserRound size={20} /></button>
+          <button className="primary add" disabled={!data} onClick={() => onAdd(addOptions)}><Plus size={19} /> Add</button>
+        </div>
+      </header>
+      <main className="main" ref={mainRef} tabIndex={-1}>
+        {error && <div className="feedback error page-error" role="alert"><CircleAlert size={18} aria-hidden="true" /><span>{error}</span><button className="secondary" onClick={refresh}>Retry</button></div>}
+        <p className="sr-only" role="status">{notice}</p>
+        {!data && !error && <div className="loading-view" role="status">
+          <span className="sr-only">Loading your organizer…</span>
+          <div className="loading-heading" aria-hidden="true" />
+          <div className="loading-body" aria-hidden="true"><i /><i /><i /></div>
+        </div>}
+        {props && <>
+          {page === 'domenii' ? <Domains {...props} selected={selected} newDomain={() => setModal('domain')} />
+            : page === 'calendar' ? <Calendar {...props} selected={selected} />
+            : page === 'inbox' ? <Collection title="Inbox" entries={data.entries.filter((item) => item.kind === 'inbox')} onToggle={onToggle} />
+            : page === 'de-vazut' ? <Collection title="Watchlist" entries={data.entries.filter((item) => item.kind === 'watch')} onToggle={onToggle} />
+            : page === 'cauta' ? <Collection title="Search" entries={data.entries} onToggle={onToggle} query={query} onQuery={setQuery} />
+            : page === 'intrare' ? <EntryDetail entry={entry} data={data} onEdit={() => entry && onAdd({ entry })} />
+            : <Today {...props} />}
+        </>}
+      </main>
+    </div>
     {modal === 'push' && <PushPanel close={close} />}
     {modal === 'account' && <AccountPanel close={close} />}
     {modal === 'domain' && <Dialog title="New area" close={close}>

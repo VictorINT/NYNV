@@ -1,0 +1,364 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-26T16:11:39.370Z",
+  "title": "Design System: 2027 · Personal Organizer",
+  "extensions": {
+    "colorMeta": {
+      "canvas": {
+        "role": "canvas",
+        "displayName": "Canvas",
+        "canonical": "#17171a",
+        "tonalRamp": [
+          "#191919",
+          "#212121",
+          "#2c2c2c",
+          "#3b3b3c",
+          "#4a4a4b",
+          "#59595a",
+          "#919191",
+          "#dfdfdf"
+        ]
+      },
+      "rail": {
+        "role": "rail",
+        "displayName": "Navigation rail",
+        "canonical": "#1d1d21",
+        "tonalRamp": [
+          "#1a1a1a",
+          "#222222",
+          "#2d2d2e",
+          "#3d3d3e",
+          "#4c4c4e",
+          "#5c5c5e",
+          "#939394",
+          "#dfdfdf"
+        ]
+      },
+      "surface": {
+        "role": "surface",
+        "displayName": "Panel",
+        "canonical": "#222226",
+        "tonalRamp": [
+          "#1a1a1a",
+          "#222223",
+          "#2e2e2f",
+          "#3f3f40",
+          "#4f4f50",
+          "#5f5f61",
+          "#959596",
+          "#e0e0e0"
+        ]
+      },
+      "surface-raised": {
+        "role": "surface-raised",
+        "displayName": "Task surface",
+        "canonical": "#2a2a30",
+        "tonalRamp": [
+          "#1b1b1b",
+          "#232324",
+          "#303031",
+          "#414143",
+          "#525254",
+          "#636366",
+          "#979799",
+          "#e0e0e1"
+        ]
+      },
+      "surface-hover": {
+        "role": "surface-hover",
+        "displayName": "Hover surface",
+        "canonical": "#313039",
+        "tonalRamp": [
+          "#1b1b1c",
+          "#242425",
+          "#323133",
+          "#434346",
+          "#555458",
+          "#67666b",
+          "#9a999c",
+          "#e1e1e1"
+        ]
+      },
+      "text": {
+        "role": "text",
+        "displayName": "Primary text",
+        "canonical": "#f3f1f5",
+        "tonalRamp": [
+          "#232323",
+          "#313131",
+          "#464546",
+          "#616162",
+          "#7d7c7e",
+          "#99989a",
+          "#bab9bb",
+          "#e8e8e8"
+        ]
+      },
+      "muted": {
+        "role": "muted",
+        "displayName": "Supporting text",
+        "canonical": "#bbb8c4",
+        "tonalRamp": [
+          "#1e1d1e",
+          "#282829",
+          "#38373a",
+          "#4c4b4f",
+          "#616065",
+          "#76747b",
+          "#a3a2a7",
+          "#e3e3e4"
+        ]
+      },
+      "line": {
+        "role": "line",
+        "displayName": "Divider",
+        "canonical": "#3b3943",
+        "tonalRamp": [
+          "#1c1c1d",
+          "#262527",
+          "#343336",
+          "#464649",
+          "#59585d",
+          "#6c6b71",
+          "#9d9ca0",
+          "#e1e1e2"
+        ]
+      },
+      "control": {
+        "role": "control",
+        "displayName": "Control outline",
+        "canonical": "#8c8799",
+        "tonalRamp": [
+          "#19191a",
+          "#212023",
+          "#2c2a2f",
+          "#3a393f",
+          "#494750",
+          "#585560",
+          "#908e95",
+          "#dfdee0"
+        ]
+      },
+      "iris": {
+        "role": "iris",
+        "displayName": "Iris",
+        "canonical": "#cabbfa",
+        "tonalRamp": [
+          "#1f1e24",
+          "#2a2832",
+          "#3b3848",
+          "#524c64",
+          "#686181",
+          "#7f769e",
+          "#a9a3bd",
+          "#e4e3e9"
+        ]
+      },
+      "iris-hover": {
+        "role": "iris-hover",
+        "displayName": "Iris hover",
+        "canonical": "#ded2ff",
+        "tonalRamp": [
+          "#212024",
+          "#2e2c33",
+          "#403d49",
+          "#5a5566",
+          "#736c84",
+          "#8c84a1",
+          "#b2acbf",
+          "#e6e5e9"
+        ]
+      },
+      "iris-surface": {
+        "role": "iris-surface",
+        "displayName": "Iris selection",
+        "canonical": "#373047",
+        "tonalRamp": [
+          "#1c1b1d",
+          "#252427",
+          "#333136",
+          "#45434b",
+          "#58545f",
+          "#6a6673",
+          "#9c99a1",
+          "#e1e1e2"
+        ]
+      },
+      "on-iris": {
+        "role": "on-iris",
+        "displayName": "Text on iris",
+        "canonical": "#221936",
+        "tonalRamp": [
+          "#1a191c",
+          "#222125",
+          "#2e2c33",
+          "#3f3c45",
+          "#4f4b58",
+          "#5f5a6a",
+          "#95919c",
+          "#e0dfe1"
+        ]
+      },
+      "overdue": {
+        "role": "overdue",
+        "displayName": "Overdue",
+        "canonical": "#e6bb9d",
+        "tonalRamp": [
+          "#221e1b",
+          "#2f2823",
+          "#423830",
+          "#5d4c41",
+          "#776152",
+          "#917663",
+          "#b5a397",
+          "#e7e3e0"
+        ]
+      },
+      "error-ink": {
+        "role": "error-ink",
+        "displayName": "Error text",
+        "canonical": "#ffd5d1",
+        "tonalRamp": [
+          "#242020",
+          "#332c2c",
+          "#493e3d",
+          "#665655",
+          "#846e6c",
+          "#a18684",
+          "#bfaeac",
+          "#e9e5e5"
+        ]
+      },
+      "error-surface": {
+        "role": "error-surface",
+        "displayName": "Error surface",
+        "canonical": "#392729",
+        "tonalRamp": [
+          "#1c1a1b",
+          "#252323",
+          "#332f30",
+          "#464041",
+          "#585052",
+          "#6b6163",
+          "#9c9697",
+          "#e1e0e0"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "headline": {
+        "displayName": "Page heading",
+        "purpose": "Names the current view."
+      },
+      "title": {
+        "displayName": "Section heading",
+        "purpose": "Groups view content."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Carries entry text and notes."
+      },
+      "label": {
+        "displayName": "Control label",
+        "purpose": "Names an action."
+      }
+    },
+    "motion": [
+      {
+        "name": "checkbox-state",
+        "value": "160ms ease-out",
+        "purpose": "Confirm a change in completion state."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "narrow-rail",
+        "value": "1040px"
+      },
+      {
+        "name": "mobile-dock",
+        "value": "760px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Add and Save actions.",
+      "html": "<button class=\"ds-primary\">Add</button>",
+      "css": ".ds-primary{display:inline-flex;align-items:center;min-height:44px;padding:0 15px;border:1px solid transparent;border-radius:9px;font:650 .875rem system-ui;cursor:pointer;background:#cabbfa;color:#221936}.ds-primary:hover,.ds-primary:active{background:#ded2ff}.ds-primary:focus-visible{outline:2px solid #cabbfa;outline-offset:3px;}"
+    },
+    {
+      "name": "Secondary button",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "Contextual actions such as New area.",
+      "html": "<button class=\"ds-secondary\">New area</button>",
+      "css": ".ds-secondary{display:inline-flex;align-items:center;min-height:44px;padding:0 15px;border:1px solid transparent;border-radius:9px;font:650 .875rem system-ui;cursor:pointer;background:#222226;color:#f3f1f5;border-color:#8c8799}.ds-secondary:hover,.ds-secondary:active{background:#313039}.ds-secondary:focus-visible{outline:2px solid #cabbfa;outline-offset:3px;}"
+    },
+    {
+      "name": "Text field",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "Labeled native input with a visible border.",
+      "html": "<label class=\"ds-field\">Title<input class=\"ds-input\" value=\"Training session\"></label>",
+      "css": ".ds-field{display:grid;gap:5px;color:#f3f1f5;font:590 .9375rem system-ui}.ds-input{box-sizing:border-box;min-height:44px;padding:9px;border:1px solid #8c8799;border-radius:8px;background:#17171a;color:#f3f1f5;font:1rem system-ui}.ds-input:hover{border-color:#cabbfa}.ds-input:focus-visible{outline:2px solid #cabbfa;outline-offset:3px;}"
+    },
+    {
+      "name": "Current destination",
+      "kind": "nav",
+      "refersTo": "navigation-current",
+      "description": "Selected desktop rail or mobile dock destination.",
+      "html": "<a class=\"ds-nav\" href=\"#azi\" aria-current=\"page\">Today</a>",
+      "css": ".ds-nav{display:inline-flex;align-items:center;min-height:44px;padding:0 11px;border:1px solid #5c5073;border-radius:9px;background:#373047;color:#cabbfa;font:680 .9375rem system-ui;text-decoration:none}.ds-nav:hover,.ds-nav:active{background:#313039}.ds-nav:focus-visible{outline:2px solid #cabbfa;outline-offset:3px;}"
+    },
+    {
+      "name": "Panel",
+      "kind": "card",
+      "refersTo": "panel",
+      "description": "Supporting calendar or collection content.",
+      "html": "<section class=\"ds-panel\"><strong>Upcoming</strong><p class=\"ds-muted\">No upcoming events.</p></section>",
+      "css": ".ds-panel{padding:17px;border:1px solid #3b3943;border-radius:14px;background:#222226;color:#f3f1f5;font:1rem system-ui}.ds-muted{margin:8px 0 0;color:#bbb8c4}"
+    },
+    {
+      "name": "Task panel",
+      "kind": "card",
+      "refersTo": "task-panel",
+      "description": "Today list with a count and separated rows.",
+      "html": "<section class=\"ds-tasks\"><header class=\"ds-task-header\"><strong>To do today</strong><span>1 open</span></header><a class=\"ds-row\" href=\"#intrare/example\">Review the training plan</a></section>",
+      "css": ".ds-tasks{border:1px solid #3b3943;border-radius:14px;background:#2a2a30;color:#f3f1f5;font:1rem system-ui}.ds-task-header{display:flex;justify-content:space-between;padding:16px 19px;border-bottom:1px solid #3b3943}.ds-task-header span{color:#bbb8c4}.ds-row{display:block;padding:18px 19px;color:#f3f1f5;text-decoration:none}.ds-row:hover,.ds-row:active{text-decoration:underline}.ds-row:focus-visible{outline:2px solid #cabbfa;outline-offset:3px;}"
+    }
+  ],
+  "narrative": {
+    "northStar": "The daily register.",
+    "overview": "Today puts the task list on the clearest surface, with dates and appointments close at hand and weekly habits quieter. The interface uses flat graphite planes, distinct text weights, and thin borders. Iris signals where an action, selection, or completed state needs attention.",
+    "keyCharacteristics": [
+      "Task titles lead. Dates and metadata support scanning.",
+      "The desktop rail becomes a persistent five-destination dock on iPhone.",
+      "Upcoming uses date blocks. Weekly progress uses short segment bars and explicit counts."
+    ],
+    "rules": [
+      {
+        "name": "The Iris Rule.",
+        "body": "Reserve iris for primary actions, current selection, keyboard focus, and completed states. Use text labels and checked or selected semantics alongside color.",
+        "section": "colors"
+      }
+    ],
+    "dos": [
+      "allow long titles to wrap and keep the original wording.",
+      "keep the mobile dock clear of the last scrollable item.",
+      "verify focus, errors, empty and filled views, and keyboard-open capture."
+    ],
+    "donts": [
+      "use iris on inactive panels or decorative backgrounds.",
+      "place the progress cards ahead of the task list on Today."
+    ]
+  },
+  "designMdFingerprint": {
+    "algorithm": "sha256",
+    "normalization": "lf-v1",
+    "digest": "ba64d6296ee7d7909c056557fe6782cc8ebac77b5f57a900aa4f9a4d7d9e3ee6"
+  }
+}

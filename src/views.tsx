@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Temporal } from '@js-temporal/polyfill';
 import {
   Activity, ArrowLeft, ArrowRight, Bell, CalendarDays, Check, Circle, Clapperboard,
-  Dumbbell, Flag, Inbox, Layers3, Leaf, ListTodo, Minus, Plus, Search, Sun,
+  Dumbbell, Flag, Inbox, Layers3, Leaf, Minus, Plus, Search, Sun,
 } from 'lucide-react';
 import { dateLabel, dateOf, domainLabel, entryNotes, entryTitle, kinds, locale, orderScheduled, searchText, timeLabel, weekOf, type Entry, type Goal, type Snapshot } from './model';
 import type { FormOptions } from './EntryForm';
@@ -16,22 +16,24 @@ export const navigation = [
 
 const icons = { task: Circle, event: CalendarDays, resolution: Flag, checkin: Activity, watch: Clapperboard, inbox: Inbox };
 
-export function EntryList({ entries, onToggle, empty, dates = true, today }: {
-  entries: Entry[]; onToggle: (entry: Entry) => Promise<void>; empty: string; dates?: boolean; today?: string;
+export function EntryList({ entries, onToggle, empty, dates = true, today, agenda = false }: {
+  entries: Entry[]; onToggle: (entry: Entry) => Promise<void>; empty: string; dates?: boolean; today?: string; agenda?: boolean;
 }) {
   if (!entries.length) return <p className="empty">{empty}</p>;
-  return <ul className="entries">{entries.map((entry) => <EntryRow entry={entry} onToggle={onToggle} dates={dates} today={today} key={entry.id} />)}</ul>;
+  return <ul className="entries">{entries.map((entry) => <EntryRow entry={entry} onToggle={onToggle} dates={dates} today={today} agenda={agenda} key={entry.id} />)}</ul>;
 }
 
-function EntryRow({ entry, onToggle, dates, today }: {
-  entry: Entry; onToggle: (entry: Entry) => Promise<void>; dates: boolean; today?: string;
+function EntryRow({ entry, onToggle, dates, today, agenda }: {
+  entry: Entry; onToggle: (entry: Entry) => Promise<void>; dates: boolean; today?: string; agenda: boolean;
 }) {
   const [busy, setBusy] = useState(false);
   const Icon = icons[entry.kind];
   const date = dateOf(entry);
   const title = entryTitle(entry);
   const dayLabel = dates && date ? dateLabel(date, { day: 'numeric', month: 'short' }) : kinds[entry.kind];
-  const meta = today && date === today ? '' : today && date && date < today ? `Overdue · ${dayLabel}` : dayLabel;
+  const overdue = !!(today && date && date < today && !entry.done);
+  const meta = agenda || (today && date === today) ? '' : overdue ? `Overdue · ${dayLabel}` : dayLabel;
+  const time = entry.starts_at ? timeLabel(entry.starts_at) : '';
   async function toggle() {
     setBusy(true);
     try { await onToggle(entry); } finally { setBusy(false); }
@@ -40,17 +42,17 @@ function EntryRow({ entry, onToggle, dates, today }: {
     {entry.kind === 'task' ? <button className={entry.done ? 'task-toggle checked' : 'task-toggle'} type="button"
       aria-label={`Complete: ${title}`} aria-pressed={entry.done} onClick={toggle} disabled={busy}>
       {entry.done && <Check size={15} />}
-    </button> : <span className="entry-icon"><Icon size={17} /></span>}
+    </button> : agenda && date ? <time className="agenda-date" dateTime={date}>
+      <span>{dateLabel(date, { month: 'short' })}</span><b>{dateLabel(date, { day: 'numeric' })}</b>
+    </time> : <span className="entry-icon"><Icon size={17} aria-hidden="true" /></span>}
     <a className="entry-link" href={entryHref(entry.id)} onClick={(event) => {
       if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
       event.preventDefault();
       openEntry(entry.id);
     }}>
       <strong className={entry.done ? 'done' : ''}>{title}</strong>
-      {(meta || entry.starts_at || entry.value !== null) && <span className="entry-meta">
-        {meta}
-        {entry.starts_at && ` · ${timeLabel(entry.starts_at)}`}
-        {entry.value !== null && ` · ${entry.value.toLocaleString(locale)}`}
+      {(meta || time || entry.value !== null) && <span className={`entry-meta${overdue ? ' overdue' : ''}`}>
+        {[meta, time, entry.value?.toLocaleString(locale)].filter(Boolean).join(' · ')}
       </span>}
     </a>
     {entry.reminder_at && <span className="has-reminder" title="Reminder on"><Bell size={15} aria-label="Reminder on" /></span>}
@@ -108,40 +110,37 @@ export function Today({ data, date, onToggle, onGoal }: ViewProps) {
     .sort(orderScheduled).slice(0, 4);
   const openTasks = tasks.filter((entry) => !entry.done).length;
   return <>
-    <header className="today-heading">
-      <div className="ambient-art" aria-hidden="true" />
-      <div className="today-title"><h1>Today</h1><p className="date-line">{dateLabel(dateKey, { weekday: 'long', day: 'numeric', month: 'long' })}</p></div>
-      <nav className="weekstrip" aria-label="Current week">
-        {week.map((day) => <a key={day.toString()} href={`#calendar/${day}`}
-          aria-label={dateLabel(day.toString(), { weekday: 'long', day: 'numeric', month: 'long' })}
-          aria-current={day.equals(date) ? 'date' : undefined}>
-          <span>{dateLabel(day.toString(), { weekday: 'short' }).replace('.', '')}</span><b>{day.day}</b>
-        </a>)}
-      </nav>
+    <header className="view-heading today-heading">
+      <div><h1>Today</h1><p className="date-line">{dateLabel(dateKey, { weekday: 'long', day: 'numeric', month: 'long' })}</p></div>
     </header>
     <div className="today-grid">
       <section className="panel today-panel" aria-labelledby="today-tasks">
         <div className="today-panel-head">
-          <span className="section-icon"><ListTodo size={20} aria-hidden="true" /></span>
           <h2 id="today-tasks">To do today</h2>
           {tasks.length > 0 && <span className="open-count">{openTasks} open</span>}
         </div>
         <EntryList entries={tasks} onToggle={onToggle} empty="No tasks due today." today={dateKey} />
       </section>
-      <section className="panel today-panel" aria-labelledby="today-upcoming">
-        <div className="today-panel-head">
-          <span className="section-icon"><CalendarDays size={20} aria-hidden="true" /></span>
-          <h2 id="today-upcoming">Upcoming</h2>
-        </div>
-        <EntryList entries={upcoming} onToggle={onToggle} empty="No upcoming events." />
-      </section>
-    </div>
-    <section className="weekly" aria-labelledby="today-progress">
-      <div className="section-head"><h2 id="today-progress">Weekly progress</h2>
-        <span className="week-range">{dateLabel(week[0].toString(), { day: 'numeric', month: 'short' })} – {dateLabel(week[6].toString(), { day: 'numeric', month: 'short' })}</span>
+      <div className="today-side">
+        <section className="agenda" aria-labelledby="today-upcoming">
+          <div className="section-head"><h2 id="today-upcoming">Upcoming</h2></div>
+          <nav className="weekstrip" aria-label="Current week">
+            {week.map((day) => <a key={day.toString()} href={`#calendar/${day}`}
+              aria-label={dateLabel(day.toString(), { weekday: 'long', day: 'numeric', month: 'long' })}
+              aria-current={day.equals(date) ? 'date' : undefined}>
+              <span>{dateLabel(day.toString(), { weekday: 'short' })}</span><b>{day.day}</b>
+            </a>)}
+          </nav>
+          <EntryList entries={upcoming} onToggle={onToggle} empty="No upcoming events." agenda />
+        </section>
+        <section className="weekly today-weekly" aria-labelledby="today-progress">
+          <div className="section-head"><h2 id="today-progress">Weekly progress</h2>
+            <span className="week-range">{dateLabel(week[0].toString(), { day: 'numeric', month: 'short' })} – {dateLabel(week[6].toString(), { day: 'numeric', month: 'short' })}</span>
+          </div>
+          <Progress data={data} date={date} onGoal={onGoal} />
+        </section>
       </div>
-      <Progress data={data} date={date} onGoal={onGoal} />
-    </section>
+    </div>
   </>;
 }
 
