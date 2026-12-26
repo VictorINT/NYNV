@@ -232,7 +232,7 @@ function App() {
 
   if (!session) return <div className="login">
     <main className="login-card">
-      <div className="brand"><span className="brand-mark">2027</span></div>
+      <p className="brand-mark">2027<span aria-hidden="true">.</span></p>
       <div className="login-content">
         <h1>Personal organizer</h1>
         {session === undefined ? <p role="status">Checking your session…</p> : <button className="primary" disabled={!client}
@@ -264,28 +264,29 @@ function App() {
   const entry = data?.entries.find((item) => item.id === selected);
   const close = () => setModal(null);
   return <div className={page === 'domenii' ? 'shell with-area-nav' : 'shell'}>
-    <aside className="sidebar">
-      <div className="brand"><span className="brand-mark">2027</span><span className="brand-name">Personal organizer</span></div>
-      <nav className="nav" aria-label="Main navigation">
-        {navigation.map(({ path, name, icon: Icon, ...item }) => <div className="nav-item" key={path}>
-          <a href={`#${path}`} aria-label={name} aria-current={page === path ? (path === 'domenii' ? 'location' : 'page') : undefined}><Icon size={18} aria-hidden="true" /><span>{'shortName' in item ? <><span className="nav-full">{name}</span><span className="nav-short" aria-hidden="true">{item.shortName}</span></> : name}</span></a>
-          {path === 'domenii' && page === path && <div className="area-subnav" role="group" aria-label="Areas">
-            {areaSections.map(({ path: section, label }) => <a key={section} href={`#domenii/${section}`}
-              aria-current={section === (placeholderArea?.path ?? (healthArea ? 'health' : '')) ? 'page' : undefined}>{label}</a>)}
-          </div>}
-        </div>)}
-      </nav>
-    </aside>
-    <div className="workspace">
-      <header className="topbar">
-        <div className="mobile-brand" aria-hidden="true">2027</div>
-        <a className="search-link icon-btn" href="#cauta" aria-label="Search"><Search size={19} /><span>Search</span></a>
+    <header className="topbar">
+      <div className="topbar-inner">
+        <a className="brand-mark home-link" href="#azi" aria-label="2027 home">2027<span aria-hidden="true">.</span></a>
+        <nav className="nav" aria-label="Main navigation">
+          {navigation.map(({ path, name, icon: Icon, ...item }) => <a key={path} href={`#${path}`}
+            aria-label={name} aria-current={page === path ? (path === 'domenii' ? 'location' : 'page') : undefined}>
+            <Icon size={18} aria-hidden="true" />
+            <span>{'shortName' in item ? <><span className="nav-full">{name}</span><span className="nav-short" aria-hidden="true">{item.shortName}</span></> : name}</span>
+          </a>)}
+        </nav>
         <div className="topbar-actions">
+          <a className="search-link icon-btn" href="#cauta" aria-label="Search"><Search size={19} /></a>
           <button className="icon-btn" onClick={() => setModal('push')} aria-label="Notifications"><Bell size={20} /></button>
           <button className="icon-btn" type="button" onClick={() => setModal('account')} aria-label="Account"><CircleUserRound size={20} /></button>
           <button className="primary add" disabled={!data} onClick={() => onAdd(addOptions)}><Plus size={19} /> Add</button>
         </div>
-      </header>
+      </div>
+      {page === 'domenii' && <nav className="area-subnav" aria-label="Area categories">
+        {areaSections.map(({ path: section, label }) => <a key={section} href={`#domenii/${section}`}
+          aria-current={section === (placeholderArea?.path ?? (healthArea ? 'health' : '')) ? 'page' : undefined}>{label}</a>)}
+      </nav>}
+    </header>
+    <div className="workspace">
       <main className="main" ref={mainRef} tabIndex={-1}>
         {error && <div className="feedback error page-error" role="alert"><CircleAlert size={18} aria-hidden="true" /><span>{error}</span><button className="secondary" onClick={refresh}>Retry</button></div>}
         <p className="sr-only" role="status">{notice}</p>

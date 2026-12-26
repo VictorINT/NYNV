@@ -112,7 +112,7 @@ export function Today({ data, date, onToggle, onGoal }: ViewProps) {
   const openTasks = tasks.filter((entry) => !entry.done).length;
   return <>
     <header className="view-heading today-heading">
-      <div><h1>Today</h1><p className="date-line">{dateLabel(dateKey, { weekday: 'long', day: 'numeric', month: 'long' })}</p></div>
+      <div><time className="date-line" dateTime={dateKey}>{dateLabel(dateKey, { weekday: 'long', day: 'numeric', month: 'long' })}</time><h1>Today</h1></div>
     </header>
     <div className="today-grid">
       <section className="panel today-panel" aria-labelledby="today-tasks">
