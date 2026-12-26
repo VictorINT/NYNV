@@ -83,23 +83,58 @@ export async function login() {
 }
 
 export const vapidKey = import.meta.env.VITE_VAPID_PUBLIC_KEY || '';
-export const pushSupported = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+const pushWorkerUrl = () => new URL('./sw.js', location.href);
+export const pushSupported = () => isSecureContext && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
 
-export async function setPush(enabled: boolean) {
+export async function preparePush() {
+  const script = pushWorkerUrl();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const registration = await Promise.race([
+      navigator.serviceWorker.register(script).then((registered) => registered.active ? registered : navigator.serviceWorker.ready),
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error('Push preparation timed out.')), 8000);
+      }),
+    ]);
+    if (registration.active?.scriptURL !== script.href) throw new Error('Unexpected push worker.');
+    return registration;
+  } catch {
+    throw new Error('Could not prepare notifications. Reload this page and try again.');
+  } finally { clearTimeout(timer); }
+}
+
+export async function setPush(enabled: boolean, prepared?: ServiceWorkerRegistration) {
   if (!client || !pushSupported() || !vapidKey) throw new Error('Notifications are unavailable on this device.');
-  const permission = enabled ? await Notification.requestPermission() : Notification.permission;
-  if (enabled && permission !== 'granted') throw new Error('Allow notifications in your device settings.');
-  const registration = await navigator.serviceWorker.register('./sw.js');
-  const active = await navigator.serviceWorker.ready;
-  let subscription = await active.pushManager.getSubscription();
-  if (enabled && !subscription) {
-    const bytes = Uint8Array.from(atob(vapidKey.replace(/-/g, '+').replace(/_/g, '/')
-      .padEnd(Math.ceil(vapidKey.length / 4) * 4, '=')), (character) => character.charCodeAt(0));
-    subscription = await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: bytes });
+  if (enabled) {
+    const permission = Notification.permission === 'default' ? await Notification.requestPermission() : Notification.permission;
+    if (permission !== 'granted') throw new Error('Allow notifications for this site in your browser settings.');
   }
-  if (!subscription) return;
-  const { data, error } = await client.rpc('organizer_subscription', { subscription: subscription.toJSON(), enabled });
-  if (error || data !== true) throw new Error('Could not update notifications. Try again.');
-  if (!enabled) await subscription.unsubscribe();
+  const registration = prepared ?? (enabled ? await preparePush() :
+    await navigator.serviceWorker.getRegistration(pushWorkerUrl()));
+  let subscription = await registration?.pushManager.getSubscription();
+  if (enabled && !subscription) {
+    let bytes: Uint8Array<ArrayBuffer>;
+    try {
+      bytes = Uint8Array.from(atob(vapidKey.replace(/-/g, '+').replace(/_/g, '/')
+        .padEnd(Math.ceil(vapidKey.length / 4) * 4, '=')), (character) => character.charCodeAt(0));
+      if (bytes.length !== 65 || bytes[0] !== 4) throw new Error('Invalid push key.');
+    } catch { throw new Error('Notifications are missing a valid server key.'); }
+    try {
+      subscription = await registration!.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: bytes });
+    } catch (problem) {
+      if (problem instanceof DOMException && problem.name === 'NotAllowedError') {
+        throw new Error('Allow notifications for this site in your browser settings.');
+      }
+      const brave = 'brave' in navigator;
+      throw new Error(brave
+        ? 'Brave could not register with its push service. In Settings → Privacy and security, turn on “Use Google services for push messaging”, restart Brave and try again.'
+        : 'Your browser could not register with its push service. Check the browser’s notification settings and network connection, then try again.');
+    }
+  }
+  if (subscription) {
+    const { data, error } = await client.rpc('organizer_subscription', { subscription: subscription.toJSON(), enabled });
+    if (error || data !== true) throw new Error('The organizer could not save your notification settings. Try again.');
+    if (!enabled) await subscription.unsubscribe();
+  }
   localStorage.setItem('organizer-push', String(enabled));
 }

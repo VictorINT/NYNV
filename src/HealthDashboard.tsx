@@ -1,19 +1,18 @@
 import { useEffect, useState } from 'react';
-import { Activity, Footprints, HeartPulse, Moon } from 'lucide-react';
+import { Footprints, HeartPulse, Moon } from 'lucide-react';
 import { connectHealth, disconnectHealth, healthReport } from './api';
 import { dateLabel, locale, type HealthDay, type HealthReport } from './model';
 
 const metricDefinitions = [
-  { field: 'steps', label: 'Average steps', column: 'Steps', permission: 'activity', icon: Footprints, unit: 'per recorded day' },
-  { field: 'sleepMinutes', label: 'Average sleep', column: 'Sleep', permission: 'sleep', icon: Moon, unit: 'per recorded day' },
-  { field: 'restingBpm', label: 'Resting heart rate', column: 'Resting HR', permission: 'resting', icon: HeartPulse, unit: 'average bpm' },
-  { field: 'activities', label: 'Recorded activities', column: 'Activity', permission: 'activity', icon: Activity, unit: 'total' },
+  { field: 'sleepMinutes', label: 'Sleep', permission: 'sleep', icon: Moon, unit: 'average per recorded night', unitShort: '' },
+  { field: 'steps', label: 'Steps', permission: 'activity', icon: Footprints, unit: 'average per recorded day', unitShort: '' },
+  { field: 'restingBpm', label: 'Resting heart rate', permission: 'resting', icon: HeartPulse, unit: 'average at rest', unitShort: ' bpm' },
 ] as const;
 
-type Metric = typeof metricDefinitions[number]['field'];
+type Definition = typeof metricDefinitions[number];
+type Metric = Definition['field'];
 
-function display(field: Metric, value: number | null) {
-  if (value === null) return '—';
+function display(field: Metric, value: number) {
   if (field === 'sleepMinutes') {
     const minutes = Math.round(value);
     return `${Math.floor(minutes / 60)}h ${minutes % 60}m`;
@@ -21,11 +20,38 @@ function display(field: Metric, value: number | null) {
   return Math.round(value).toLocaleString(locale);
 }
 
-function aggregate(days: HealthDay[], field: Metric) {
+function HealthChart({ metric, days, shared }: { metric: Definition; days: HealthDay[]; shared: boolean }) {
+  const { field, label, icon: Icon, unit, unitShort } = metric;
   const values = days.flatMap((day) => day[field] === null ? [] : [day[field]]);
-  if (!values.length) return null;
-  const sum = values.reduce((total, value) => total + value, 0);
-  return field === 'activities' ? sum : sum / values.length;
+  const peak = Math.max(0, ...values);
+  const heart = field === 'restingBpm';
+  const low = heart && values.length ? Math.max(0, Math.floor((Math.min(...values) - 4) / 5) * 5) : 0;
+  const high = heart ? Math.ceil((peak + 4) / 5) * 5 :
+    field === 'sleepMinutes' ? Math.max(480, Math.ceil(peak / 60) * 60) : Math.max(1000, Math.ceil(peak / 1000) * 1000);
+  const average = values.length ? values.reduce((total, value) => total + value, 0) / values.length : null;
+  return <section className={`health-chart health-chart-${field}`} aria-label={label}>
+    <h3><Icon size={19} aria-hidden="true" />{label}</h3>
+    <p className="health-value">{shared && average !== null
+      ? <>{display(field, average)}<small>{unitShort}</small></> : '—'}</p>
+    <p className="health-unit">{shared ? unit : 'Not shared'}</p>
+    {!shared || !values.length ? <p className="health-chart-empty">{shared ? 'No data this week' : 'Access needed'}</p>
+      : <ol className="health-plot" aria-label={`Daily ${label.toLowerCase()}`}>
+        {days.map((day) => {
+          const value = day[field];
+          const position = value === null ? 0 : (value - low) / (high - low) * 100;
+          const dayName = dateLabel(day.date, { weekday: 'long', day: 'numeric', month: 'long' });
+          const hint = `${dayName}: ${value === null ? 'No data' : display(field, value) + unitShort}`;
+          return <li key={day.date} title={hint}>
+            <span className="sr-only">{hint}</span>
+            <div className="health-slot" aria-hidden="true">
+              {value === null ? <span className="health-gap" /> : <span className={heart ? 'health-point' : 'health-bar'}
+                style={heart ? { bottom: `${position}%` } : { height: `${position}%` }} />}
+            </div>
+            <time dateTime={day.date} aria-hidden="true">{dateLabel(day.date, { weekday: 'short' })}</time>
+          </li>;
+        })}
+      </ol>}
+  </section>;
 }
 
 export function HealthDashboard() {
@@ -86,7 +112,7 @@ export function HealthDashboard() {
     {(report?.status === 'disconnected' || report?.status === 'expired') && <div className="health-connect">
       <p className="empty">{report.status === 'expired'
         ? 'Google Health access expired. Reconnect to load your Fitbit data again.'
-        : 'Connect your Google Health account to see a seven-day summary of steps, sleep, resting heart rate and activities from your wearable.'}</p>
+        : 'Connect your Google Health account to see a seven-day summary of sleep, steps and resting heart rate from your wearable.'}</p>
       <button className="primary" disabled={busy} onClick={() => void changeConnection('connect')}>
         {report.status === 'expired' ? 'Reconnect Google Health' : 'Connect Google Health'}
       </button>
@@ -96,21 +122,13 @@ export function HealthDashboard() {
         <span>Some metrics were not shared.</span>
         <button className="text-button" disabled={busy} onClick={() => void changeConnection('connect')}>Manage access</button>
       </div>}
-      <dl className="health-metrics">
-        {metricDefinitions.map(({ field, label, icon: Icon, permission, unit }) => <div key={field}>
-          <dt><Icon size={16} aria-hidden="true" />{label}</dt>
-          <dd><strong>{display(field, aggregate(connected.days, field))}</strong>
-            <span>{connected.permissions[permission] ? unit : 'Not shared'}</span></dd>
-        </div>)}
-      </dl>
-      <table className="health-table">
-        <caption>Last 7 complete days</caption>
-        <thead><tr><th scope="col">Date</th>{metricDefinitions.map(({ field, column }) => <th scope="col" key={field}>{column}</th>)}</tr></thead>
-        <tbody>{connected.days.map((day) => <tr key={day.date}>
-          <th scope="row">{dateLabel(day.date, { day: 'numeric', month: 'short' })}</th>
-          {metricDefinitions.map(({ field }) => <td key={field}>{display(field, day[field])}</td>)}
-        </tr>)}</tbody>
-      </table>
+      <h3 className="health-period">Last 7 complete days</h3>
+      <div className="health-charts">
+        {metricDefinitions.map((metric) => <HealthChart key={metric.field} metric={metric}
+          days={[...connected.days].sort((a, b) => a.date.localeCompare(b.date))} shared={connected.permissions[metric.permission]} />)}
+      </div>
+      {connected.days.some((day) => metricDefinitions.some(({ field, permission }) => connected.permissions[permission] && day[field] === null)) &&
+        <p className="health-legend">Dashes indicate days with no data.</p>}
     </>}
   </section>;
 }

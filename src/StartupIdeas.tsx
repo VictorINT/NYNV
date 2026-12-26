@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import Markdown from 'react-markdown';
 import { ChevronLeft, ChevronRight, ExternalLink, FileText } from 'lucide-react';
 import { startupIdeas, startupIdea, type StartupIdea, type StartupSummary } from './api';
 
@@ -38,14 +39,15 @@ export function StartupIdeas({ id, documentIndex }: { id: string; documentIndex?
       }}>Retry</button>
     </div>}
     {!results && !error && <p className="empty" role="status">Loading startup ideas…</p>}
-    {list && <section className="panel" aria-label="Saved ideas">
-      {list.length ? <ul className="entries startup-list">{list.map((record) => <li key={record.id}>
+    {list && <section aria-label="Saved ideas">
+      {list.length ? <ul className="entries startup-list startup-cards">{list.map((record) => <li key={record.id}>
         <a className="startup-link" href={`${base}/${record.id}`}>
-          <span><strong>{record.title}</strong><span>{record.summary}</span>
-            <small>{record.document_count} {record.document_count === 1 ? 'document' : 'documents'}</small></span>
+          <div className="startup-card-copy"><h2>{record.title}</h2><p>{record.summary}</p>
+            <span className="startup-document-count"><FileText size={15} aria-hidden="true" />
+              {record.document_count} {record.document_count === 1 ? 'document' : 'documents'}</span></div>
           <ChevronRight size={18} aria-hidden="true" />
         </a>
-      </li>)}</ul> : <p className="empty">No ideas yet. Ask ChatGPT to save a startup idea and its documents to your organizer.</p>}
+      </li>)}</ul> : <p className="panel empty startup-empty">No ideas yet. Ask ChatGPT to save a startup idea and its documents to your organizer.</p>}
     </section>}
     {idea && !documentIndex && <section className="panel startup-overview">
       <p className="startup-summary">{idea.summary}</p>
@@ -57,7 +59,11 @@ export function StartupIdeas({ id, documentIndex }: { id: string; documentIndex?
       </li>)}</ul> : <p className="empty">No documents for this idea yet.</p>}
     </section>}
     {item && <article className="panel startup-document">
-      {item.body && <div className="startup-document-text">{item.body}</div>}
+      {item.body && <div className="startup-document-text"><Markdown
+        skipHtml
+        disallowedElements={['img']}
+        components={{ h1: ({ children }) => <h2>{children}</h2> }}
+      >{item.body}</Markdown></div>}
       {item.url && <a className="secondary" href={item.url} target="_blank" rel="noreferrer">
         Open original document <ExternalLink size={16} aria-hidden="true" />
       </a>}

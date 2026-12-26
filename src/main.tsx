@@ -1,15 +1,16 @@
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import type { Session } from '@supabase/supabase-js';
-import { Bell, ChevronLeft, CircleAlert, CircleUserRound, LogOut, Plus, Search, X } from 'lucide-react';
-import { addDomain, client, login, markGoal, pushSupported, save, setPush, snapshot, vapidKey } from './api';
+import { Bell, ChevronDown, ChevronLeft, CircleAlert, CircleUserRound, Layers3, LogOut, Plus, Search, X } from 'lucide-react';
+import { addDomain, client, login, markGoal, preparePush, pushSupported, save, setPush, snapshot, vapidKey } from './api';
 import { EntryForm, type FormOptions } from './EntryForm';
 import { Calendar, Collection, Domains, Today, calendarDate, navigation } from './views';
 import { HealthDashboard } from './HealthDashboard';
-import { StartupIdeas } from './StartupIdeas';
 import { dateLabel, domainLabel, entryNotes, entryTitle, kinds, locale, timeLabel, today, type Entry, type Goal, type Snapshot } from './model';
 import { entryReturn, openEntry } from './navigation';
 import './style.css';
+
+const StartupIdeas = lazy(() => import('./StartupIdeas').then(({ StartupIdeas }) => ({ default: StartupIdeas })));
 
 const readRoute = () => window.location.hash.slice(1).split('/');
 const areaSections = [
@@ -17,6 +18,49 @@ const areaSections = [
 ] as const;
 const dateTime = (instant: string) => timeLabel(instant, { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
 const authError = () => new URLSearchParams(location.search).has('error') || new URLSearchParams(location.hash.slice(1)).has('error');
+
+function AreasMenu({ current, selected }: { current: boolean; selected: string }) {
+  const [expanded, setExpanded] = useState(false);
+  const container = useRef<HTMLDivElement>(null);
+  const button = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!expanded) return;
+    const dismiss = (event: Event) => {
+      if (event.target instanceof Node && !container.current?.contains(event.target)) setExpanded(false);
+    };
+    const close = () => setExpanded(false);
+    document.addEventListener('pointerdown', dismiss);
+    document.addEventListener('focusin', dismiss);
+    window.addEventListener('hashchange', close);
+    return () => {
+      document.removeEventListener('pointerdown', dismiss);
+      document.removeEventListener('focusin', dismiss);
+      window.removeEventListener('hashchange', close);
+    };
+  }, [expanded]);
+
+  return <div className="areas-menu" ref={container} onKeyDown={(event) => {
+    if (event.key !== 'Escape' || !expanded) return;
+    event.preventDefault();
+    setExpanded(false);
+    button.current?.focus();
+  }}>
+    <button className="nav-control" type="button" ref={button} aria-expanded={expanded}
+      aria-controls="area-categories" aria-current={current ? 'location' : undefined}
+      onClick={() => setExpanded((open) => !open)}>
+      <Layers3 className="nav-icon" size={20} aria-hidden="true" />
+      <span>Areas</span><ChevronDown className="area-chevron" size={15} aria-hidden="true" />
+    </button>
+    <div className="area-popover" id="area-categories" role="group" aria-label="Area categories" hidden={!expanded}>
+      {areaSections.map(({ path, label }) => <a key={path} href={`#domenii/${path}`}
+        aria-current={selected === path ? 'page' : undefined}
+        onClick={(event) => {
+          if (location.hash === event.currentTarget.hash) button.current?.focus();
+          setExpanded(false);
+        }}>{label}</a>)}
+    </div>
+  </div>;
+}
 
 function Dialog({ title, children, close }: { title: string; children: ReactNode; close: () => void }) {
   const ref = useRef<HTMLDialogElement>(null);
@@ -70,33 +114,59 @@ function DomainForm({ onSave }: { onSave: (name: string) => Promise<void> }) {
 }
 
 function PushPanel({ close }: { close: () => void }) {
-  const [enabled, setEnabled] = useState(() => localStorage.getItem('organizer-push') === 'true');
+  const [enabled, setEnabled] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
-  const available = !!vapidKey && pushSupported();
+  const [error, setError] = useState('');
+  const [worker, setWorker] = useState<ServiceWorkerRegistration | null>(null);
+  const [setupAttempt, setSetupAttempt] = useState(0);
+  const appleMobile = /iPhone|iPad|iPod/.test(navigator.userAgent) ||
+    (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const installed = matchMedia('(display-mode: standalone)').matches ||
+    (navigator as Navigator & { standalone?: boolean }).standalone;
+  const needsInstallation = appleMobile && !installed;
+  const available = !!vapidKey && !needsInstallation && pushSupported();
   useEffect(() => {
     if (!available) return;
     let mounted = true;
-    navigator.serviceWorker.getRegistration('./sw.js').then(async (registration) => {
-      const current = await registration?.pushManager.getSubscription();
-      if (mounted && (!current || Notification.permission !== 'granted')) setEnabled(false);
-    }).catch(() => { if (mounted) setEnabled(false); });
+    setError('');
+    preparePush().then(async (registration) => {
+      const current = await registration.pushManager.getSubscription();
+      if (!mounted) return;
+      setWorker(registration);
+      setEnabled(!!current && Notification.permission === 'granted' && localStorage.getItem('organizer-push') === 'true');
+    }).catch((problem: Error) => {
+      if (mounted) setError(problem.message);
+    });
     return () => { mounted = false; };
-  }, [available]);
+  }, [available, setupAttempt]);
+
+  async function toggle() {
+    if (!worker) {
+      setSetupAttempt((attempt) => attempt + 1);
+      return;
+    }
+    setBusy(true);
+    setError('');
+    setMessage('');
+    try {
+      await setPush(!enabled, worker);
+      setEnabled(!enabled);
+      setMessage(enabled ? 'Notifications turned off.' : 'Notifications turned on.');
+    } catch (problem) { setError((problem as Error).message); }
+    finally { setBusy(false); }
+  }
+
   return <Dialog title="Notifications" close={close}>
     <div className="form">
       <p>Get reminders on this device even when the organizer is closed.</p>
-      <p>On iPhone, open the site in Safari, add it to your Home Screen, then enable notifications from the installed app.</p>
-      {available ? <button className="primary" disabled={busy} onClick={async () => {
-        setBusy(true); setMessage('');
-        try {
-          await setPush(!enabled);
-          setEnabled(!enabled);
-          setMessage(enabled ? 'Notifications turned off.' : 'Notifications turned on.');
-        } catch (problem) { setMessage((problem as Error).message); }
-        finally { setBusy(false); }
-      }}>{busy ? 'Updating…' : enabled ? 'Turn off notifications' : 'Turn on notifications'}</button>
-        : <p className="feedback">Notifications are unavailable on this device.</p>}
+      {needsInstallation && <p className="feedback">In Safari, add the organizer to your Home Screen, then open it from there to turn on notifications.</p>}
+      {available && <button className="primary" disabled={busy || (!worker && !error)} onClick={toggle}>
+        {busy ? 'Updating…' : !worker ? (error ? 'Retry setup' : 'Getting notifications ready…')
+          : enabled ? 'Turn off notifications' : 'Turn on notifications'}
+      </button>}
+      {!available && !needsInstallation && <p className="feedback">Notifications are unavailable in this browser.</p>}
+      {error && <p className="feedback error" role="alert">{error}</p>}
       <p role="status">{message}</p>
     </div>
   </Dialog>;
@@ -263,16 +333,19 @@ function App() {
   const props = data && { data, date, onAdd, onToggle, onGoal };
   const entry = data?.entries.find((item) => item.id === selected);
   const close = () => setModal(null);
-  return <div className={page === 'domenii' ? 'shell with-area-nav' : 'shell'}>
+  return <div className="shell">
     <header className="topbar">
       <div className="topbar-inner">
         <a className="brand-mark home-link" href="#azi" aria-label="2027 home">2027<span aria-hidden="true">.</span></a>
         <nav className="nav" aria-label="Main navigation">
-          {navigation.map(({ path, name, icon: Icon, ...item }) => <a key={path} href={`#${path}`}
-            aria-label={name} aria-current={page === path ? (path === 'domenii' ? 'location' : 'page') : undefined}>
-            <Icon size={18} aria-hidden="true" />
-            <span>{'shortName' in item ? <><span className="nav-full">{name}</span><span className="nav-short" aria-hidden="true">{item.shortName}</span></> : name}</span>
-          </a>)}
+          {navigation.map(({ path, name, icon: Icon, ...item }) => path === 'domenii'
+            ? <AreasMenu key={path} current={page === path}
+              selected={page === path ? (placeholderArea?.path ?? (healthArea ? 'health' : '')) : ''} />
+            : <a className="nav-control" key={path} href={`#${path}`} aria-label={name}
+              aria-current={page === path ? 'page' : undefined}>
+              <Icon className="nav-icon" size={20} aria-hidden="true" />
+              <span>{'shortName' in item ? <><span className="nav-full">{name}</span><span className="nav-short" aria-hidden="true">{item.shortName}</span></> : name}</span>
+            </a>)}
         </nav>
         <div className="topbar-actions">
           <a className="search-link icon-btn" href="#cauta" aria-label="Search"><Search size={19} /></a>
@@ -281,10 +354,6 @@ function App() {
           <button className="primary add" disabled={!data} onClick={() => onAdd(addOptions)}><Plus size={19} /> Add</button>
         </div>
       </div>
-      {page === 'domenii' && <nav className="area-subnav" aria-label="Area categories">
-        {areaSections.map(({ path: section, label }) => <a key={section} href={`#domenii/${section}`}
-          aria-current={section === (placeholderArea?.path ?? (healthArea ? 'health' : '')) ? 'page' : undefined}>{label}</a>)}
-      </nav>}
     </header>
     <div className="workspace">
       <main className="main" ref={mainRef} tabIndex={-1}>
@@ -295,7 +364,9 @@ function App() {
           <div className="loading-heading" aria-hidden="true" />
           <div className="loading-body" aria-hidden="true"><i /><i /><i /></div>
         </div>}
-        {page === 'startups' && <StartupIdeas key={selected} id={selected} documentIndex={route[2]} />}
+        {page === 'startups' && <Suspense fallback={<p className="empty" role="status">Loading startup ideas…</p>}>
+          <StartupIdeas key={selected} id={selected} documentIndex={route[2]} />
+        </Suspense>}
         {props && page !== 'startups' && <>
           {page === 'domenii' ? placeholderArea ? <>
             <header className="view-heading"><h1>{placeholderArea.label}</h1></header>

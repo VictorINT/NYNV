@@ -37,7 +37,6 @@ rounded:
   control: "9px"
   panel: "12px"
 spacing:
-  content-width: "1120px"
   today-gap: "32px"
 ---
 
@@ -49,9 +48,11 @@ The portfolio's near-black palette, warm orange, compact wordmark, and Space Gro
 
 ## Navigation and layout
 
-Center the desktop header and content on the same axis. Desktop navigation uses text labels with a short orange underline on the current section. At 960px and below, the six main destinations move to a fixed dock with icons and labels. Area categories appear below the header on desktop and directly above the dock on mobile. Search, account, notifications, and Add stay in the top bar.
+Align the desktop header and content to the same viewport gutter. Use a short orange underline on the current section. At 960px and below, the main destinations move to a fixed dock with icons and labels. The Areas button opens a compact menu anchored to the button. Search, account, notifications, and Add stay in the top bar.
 
 On Today, give the task list the wider column. Stack Upcoming and weekly progress to its right. On smaller screens, place those sections after tasks. Keep empty states compact. Preserve wrapping for long titles and room to scroll past the dock.
+
+On Health, show seven-day averages beside the trend for each metric. Mark missing days separately from zero values. Give each startup idea its own card and use headings, emphasis, links, lists, and paragraphs in the document reader.
 
 ## Interaction
 
