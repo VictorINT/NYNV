@@ -5,11 +5,15 @@ import { Bell, ChevronLeft, CircleAlert, CircleUserRound, LogOut, Plus, Search, 
 import { addDomain, client, login, markGoal, pushSupported, save, setPush, snapshot, vapidKey } from './api';
 import { EntryForm, type FormOptions } from './EntryForm';
 import { Calendar, Collection, Domains, Today, calendarDate, navigation } from './views';
+import { HealthDashboard } from './HealthDashboard';
 import { dateLabel, domainLabel, entryNotes, entryTitle, kinds, locale, timeLabel, today, type Entry, type Goal, type Snapshot } from './model';
 import { entryReturn, openEntry } from './navigation';
 import './style.css';
 
 const readRoute = () => window.location.hash.slice(1).split('/');
+const areaSections = [
+  { path: 'health', label: 'Health' }, { path: 'work', label: 'Work' }, { path: 'education', label: 'Education' },
+] as const;
 const dateTime = (instant: string) => timeLabel(instant, { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
 const authError = () => new URLSearchParams(location.search).has('error') || new URLSearchParams(location.hash.slice(1)).has('error');
 
@@ -242,23 +246,33 @@ function App() {
     ? route[0] : 'azi';
   const selected = route[1] || '';
   const onAdd = (options?: FormOptions) => setModal(options ?? {});
-  const domain = data?.domains.find(({ id }) => id === selected) ?? data?.domains[0];
+  const areaSection = areaSections.find(({ path }) => path === selected);
+  const placeholderArea = areaSection && areaSection.path !== 'health' ? areaSection : undefined;
+  const domain = data?.domains.find(({ id }) => id === selected)
+    ?? data?.domains.find(({ key }) => key === 'sport') ?? data?.domains[0];
+  const healthArea = page === 'domenii' && !placeholderArea && (domain?.key === 'sport' || !domain);
   const addOptions: FormOptions = page === 'azi' ? { kind: 'task', day: date.toString() }
     : page === 'calendar' ? { kind: 'event', day: calendarDate(selected, date).toString() }
     : page === 'inbox' ? { kind: 'inbox' }
     : page === 'de-vazut' ? { kind: 'watch' }
-    : page === 'domenii' ? { domain: domain?.id }
+    : page === 'domenii' && !placeholderArea ? { domain: domain?.id }
     : {};
   const onToggle = (entry: Entry) => attempt(() => save({ request_id: crypto.randomUUID(), id: entry.id, done: !entry.done }));
   const onGoal = (goal: Goal, updated: number) => attempt(() => markGoal(goal, updated));
   const props = data && { data, date, onAdd, onToggle, onGoal };
   const entry = data?.entries.find((item) => item.id === selected);
   const close = () => setModal(null);
-  return <div className="shell">
+  return <div className={page === 'domenii' ? 'shell with-area-nav' : 'shell'}>
     <aside className="sidebar">
       <div className="brand"><span className="brand-mark">2027</span><span className="brand-name">Personal organizer</span></div>
       <nav className="nav" aria-label="Main navigation">
-        {navigation.map(({ path, name, icon: Icon }) => <a key={path} href={`#${path}`} aria-current={page === path ? 'page' : undefined}><Icon size={18} aria-hidden="true" /><span>{name}</span></a>)}
+        {navigation.map(({ path, name, icon: Icon }) => <div className="nav-item" key={path}>
+          <a href={`#${path}`} aria-current={page === path ? (path === 'domenii' ? 'location' : 'page') : undefined}><Icon size={18} aria-hidden="true" /><span>{name}</span></a>
+          {path === 'domenii' && page === path && <div className="area-subnav" role="group" aria-label="Areas">
+            {areaSections.map(({ path: section, label }) => <a key={section} href={`#domenii/${section}`}
+              aria-current={section === (placeholderArea?.path ?? (healthArea ? 'health' : '')) ? 'page' : undefined}>{label}</a>)}
+          </div>}
+        </div>)}
       </nav>
     </aside>
     <div className="workspace">
@@ -280,7 +294,11 @@ function App() {
           <div className="loading-body" aria-hidden="true"><i /><i /><i /></div>
         </div>}
         {props && <>
-          {page === 'domenii' ? <Domains {...props} selected={selected} newDomain={() => setModal('domain')} />
+          {page === 'domenii' ? placeholderArea ? <>
+            <header className="view-heading"><h1>{placeholderArea.label}</h1></header>
+            <section className="panel"><p className="empty">This area is empty for now.</p></section>
+          </> : <Domains {...props} selected={selected} newDomain={() => setModal('domain')}
+            summary={healthArea ? <HealthDashboard /> : undefined} />
             : page === 'calendar' ? <Calendar {...props} selected={selected} />
             : page === 'inbox' ? <Collection title="Inbox" entries={data.entries.filter((item) => item.kind === 'inbox')} onToggle={onToggle} />
             : page === 'de-vazut' ? <Collection title="Watchlist" entries={data.entries.filter((item) => item.kind === 'watch')} onToggle={onToggle} />

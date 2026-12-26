@@ -64,6 +64,15 @@ Pentru un eveniment pe care vrei să îl urmărești, alege sursa și frecvența
 
 Dot folosește permisiunile asociate pluginului. Salvează manual din conversație dacă o rulare în fundal nu poate scrie. [Sarcini Dot](https://learn.chatgpt.com/docs/dots/tasks-and-memory)
 
+### Google Health pentru Fitbit
+
+**Areas → Health** poate citi un rezumat al ultimelor șapte zile complete de la dispozitivele Fitbit și Google, separat de bifele manuale din organizator. Integrarea citește la deschiderea paginii sau la **Refresh**. Serverul păstrează doar credentialul de conectare criptat, iar valorile nu sunt salvate în organizator sau trimise pluginului ChatGPT.
+
+1. În Google Cloud, activează **Google Health API**, adaugă contul personal Google autorizat al organizatorului ca utilizator de test și creează un client OAuth **Web application** separat pentru Google Health. Contul trebuie să fie și cel conectat la aplicația Google Health. Adaugă callback-ul `https://<project-ref>.supabase.co/functions/v1/google-health`. [Configurare Google Cloud și OAuth](https://developers.google.com/health/setup)
+2. În **Data Access** alege doar scope-urile Google Health `activity_and_fitness.readonly`, `sleep.readonly` și `health_metrics_and_measurements.readonly`. Conectarea folosește și `openid` și `email` pentru verificarea contului. În **Testing**, Google expiră refresh token-ul după șapte zile și pagina oferă reconectare. [Permisiuni Google Health](https://developers.google.com/health/scopes)
+3. Configurează în Supabase `GOOGLE_HEALTH_CLIENT_ID`, `GOOGLE_HEALTH_CLIENT_SECRET` și `GOOGLE_HEALTH_ENCRYPTION_KEY`. Pentru cheia de criptare folosește `openssl rand -hex 32`. Păstrează cheia între deploy-uri, deoarece protejează credentialele deja salvate. `ORGANIZER_APP_URL` trebuie să fie URL-ul paginii GitHub Pages.
+4. Aplică migrările și publică funcția `google-health` pe proiectul Supabase. Deschide **Areas → Health → Connect Google Health** și acordă acces. **Disconnect** revocă accesul și elimină credentialul local.
+
 ## Verificare cu conturile reale
 
 1. Autentifică-te cu Google și salvează o intrare fictivă. Dintr-un profil separat, confirmă că al doilea cont Google este refuzat. Cu doar cheia publicabilă și fără sesiune verifică faptul că atât `snapshot`, cât și `save` sunt refuzate de RPC.

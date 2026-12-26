@@ -16,6 +16,11 @@ export type Entry = {
   done: boolean; goal_key: Goal | null; value: number | null; created_at: string;
 };
 export type Snapshot = { domains: Domain[]; entries: Entry[] };
+export type HealthDay = { date: string; steps: number | null; sleepMinutes: number | null; restingBpm: number | null; activities: number | null };
+export type HealthReport = {
+  status: 'connected'; days: HealthDay[];
+  permissions: { activity: boolean; sleep: boolean; resting: boolean };
+} | { status: 'unconfigured' | 'disconnected' | 'expired' };
 export type Draft = Partial<Pick<Entry, 'id' | 'title' | 'kind' | 'notes' | 'original_text' | 'domain_id' |
   'day' | 'starts_at' | 'source_url' | 'reminder_minutes' | 'done' | 'value'>> & { request_id: string };
 

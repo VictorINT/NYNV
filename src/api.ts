@@ -1,5 +1,5 @@
 import { createClient } from '@supabase/supabase-js';
-import type { Draft, Entry, Goal, Snapshot } from './model';
+import type { Draft, Entry, Goal, HealthReport, Snapshot } from './model';
 
 const url = import.meta.env.VITE_SUPABASE_URL;
 const key = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
@@ -35,6 +35,23 @@ export const snapshot = () => call<Snapshot>('snapshot');
 export const addDomain = (name: string) => call<{ id: string }>('domain_add', { name });
 export const markGoal = (goal: Goal, updated: number) =>
   call('daily_goal', goal === 'gym' ? { goal, count: updated } : { goal, checked: updated > 0 });
+
+async function googleHealth<T>(action: 'summary' | 'connect' | 'disconnect') {
+  if (!client) throw new Error('Supabase connection is not configured.');
+  const { data, error, response } = await client.functions.invoke<T>('google-health', { body: { action } });
+  if (response?.status === 404 && action === 'summary') return { status: 'unconfigured' } as T;
+  if (error || !data) throw new Error('Could not reach Google Health. Try again.');
+  return data;
+}
+
+export const healthReport = () => googleHealth<HealthReport>('summary');
+export const disconnectHealth = () => googleHealth<{ status: 'disconnected' }>('disconnect');
+export async function connectHealth() {
+  const { url } = await googleHealth<{ url: string }>('connect');
+  const target = new URL(url);
+  if (target.origin !== 'https://accounts.google.com') throw new Error('Google Health returned an unexpected authorization address.');
+  location.assign(target);
+}
 
 export async function save(draft: Draft): Promise<Entry> {
   const [result] = await call<({ entry: Entry } | { error: string })[]>('save', { items: [draft] });

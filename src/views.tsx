@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Temporal } from '@js-temporal/polyfill';
 import {
   Activity, ArrowLeft, ArrowRight, Bell, CalendarDays, Check, Circle, Clapperboard,
@@ -144,16 +144,18 @@ export function Today({ data, date, onToggle, onGoal }: ViewProps) {
   </>;
 }
 
-export function Domains({ data, date, onToggle, onAdd, onGoal, selected, newDomain }: ViewProps & {
-  selected: string; newDomain: () => void;
+export function Domains({ data, date, onToggle, onAdd, onGoal, selected, newDomain, summary }: ViewProps & {
+  selected: string; newDomain: () => void; summary?: ReactNode;
 }) {
-  const domain = data.domains.find((candidate) => candidate.id === selected) ?? data.domains[0];
+  const domain = data.domains.find((candidate) => candidate.id === selected)
+    ?? data.domains.find((candidate) => candidate.key === 'sport') ?? data.domains[0];
   const entries = data.entries.filter((entry) => entry.domain_id === domain?.id);
   return <>
-    <header className="view-heading"><h1>Areas</h1><button className="secondary" onClick={newDomain}><Plus size={18} /> New area</button></header>
-    <nav className="tabs" aria-label="Areas">
+    <header className="view-heading"><h1>{summary ? 'Health' : domain ? domainLabel(domain) : 'Areas'}</h1><button className="secondary" onClick={newDomain}><Plus size={18} /> New area</button></header>
+    {summary}
+    {data.domains.length > 1 && <nav className="tabs saved-areas" aria-label="Saved areas">
       {data.domains.map((item) => <a key={item.id} href={`#domenii/${item.id}`} aria-current={domain?.id === item.id ? 'page' : undefined}>{domainLabel(item)}</a>)}
-    </nav>
+    </nav>}
     {domain && <>
       {domain.key === 'sport' && <section className="weekly domain-progress"><h2>Weekly progress</h2><Progress data={data} date={date} onGoal={onGoal} /></section>}
       <div className="domain-grid">

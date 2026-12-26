@@ -27,7 +27,7 @@ before(async () => {
   await db.exec(`
     create role anon;
     create role authenticated;
-    create role service_role;
+    create role service_role bypassrls;
     create role supabase_auth_admin;
     create schema auth;
     create table auth.users(id uuid primary key, email text, email_confirmed_at timestamptz);
@@ -39,7 +39,7 @@ before(async () => {
       select current_setting('request.jwt.claim.role', true)
     $$;
   `);
-  for (const migration of ['20261225193900_organizer.sql', '20261225193914_reminders.sql']) {
+  for (const migration of ['20261225193900_organizer.sql', '20261225193914_reminders.sql', '20261226162414_organizer_google_health.sql']) {
     await db.exec(await readFile(new URL(`../supabase/migrations/${migration}`, import.meta.url), 'utf8'));
   }
   await db.query("insert into auth.users values ($1,'owner@example.test',now()),($2,'other@example.test',now())", [owner, other]);
@@ -50,6 +50,30 @@ before(async () => {
 });
 
 after(() => db.close());
+
+test('only the backend can access the owner’s sealed Google Health connection', async () => {
+  const connection = async (account, operation, credential = null, previous = null) => {
+    const { rows } = await db.query('select organizer_google_health_connection($1,$2,$3,$4) as credential',
+      [account, operation, credential, previous]);
+    return rows[0].credential;
+  };
+  await role('service_role');
+  await assert.rejects(connection(other, 'put', 'example'), { code: '42501' });
+  assert.equal(await connection(owner, 'put', 'sealed-original'), 'sealed-original');
+  assert.equal(await connection(owner, 'put', 'sealed-next', 'stale-original'), null);
+  assert.equal(await connection(owner, 'get'), 'sealed-original');
+  await role('authenticated', owner);
+  await assert.rejects(connection(owner, 'get'), { code: '42501' });
+  await assert.rejects(db.exec('select * from organizer_private.google_health_connections'), { code: '42501' });
+  await role('anon');
+  await assert.rejects(connection(owner, 'get'), { code: '42501' });
+  await role('service_role');
+  assert.equal(await connection(owner, 'put', 'sealed-next', 'sealed-original'), 'sealed-next');
+  await connection(owner, 'delete', null, 'sealed-original');
+  assert.equal(await connection(owner, 'get'), 'sealed-next');
+  await connection(owner, 'delete', null, 'sealed-next');
+  assert.equal(await connection(owner, 'get'), null);
+});
 
 test('auth hooks and RPC reject anonymous, alternate, and unverified users', async () => {
   await role('supabase_auth_admin');
