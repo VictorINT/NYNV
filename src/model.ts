@@ -59,6 +59,25 @@ export function asInput(instant: string) {
   return Temporal.Instant.from(instant).toZonedDateTimeISO(zone).toPlainDateTime().toString({ smallestUnit: 'minute' });
 }
 
+export const sportLabels = { football: 'Football', tennis: 'Tennis', f1: 'Formula 1', other: 'Other sports' } as const;
+export type Sport = keyof typeof sportLabels;
+
+export function sportOf(entry: Entry): Sport | null {
+  if (entry.kind !== 'event' || !entry.tracking_key || !entry.starts_at) return null;
+  const prefix = entry.tracking_key.split(':', 1)[0];
+  switch (prefix) {
+    case 'football': case 'fotbal': return 'football';
+    case 'tennis': case 'tenis': return 'tennis';
+    case 'f1': case 'formula-1': return 'f1';
+    default: return 'other';
+  }
+}
+
+export function calendarEventHref(entry: Entry) {
+  const day = dateOf(entry);
+  return day ? `#calendar/${day}` : '#calendar';
+}
+
 export function dateLabel(date: string, options: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'long' }) {
   return new Intl.DateTimeFormat(locale, { ...options, timeZone: 'UTC' }).format(new Date(date + 'T12:00:00Z'));
 }

@@ -4,7 +4,7 @@ import {
   Activity, ArrowLeft, ArrowRight, Bell, CalendarDays, Check, Circle, Clapperboard,
   Dumbbell, Flag, Inbox, Layers3, Leaf, Lightbulb, Minus, Plus, Search, Sun,
 } from 'lucide-react';
-import { dateLabel, dateOf, domainLabel, entryNotes, entryTitle, kinds, locale, orderScheduled, searchText, timeLabel, weekOf, type Entry, type Goal, type Snapshot } from './model';
+import { dateLabel, dateOf, domainLabel, entryNotes, entryTitle, kinds, locale, orderScheduled, searchText, sportLabels, sportOf, timeLabel, weekOf, type Entry, type Goal, type Snapshot } from './model';
 import type { FormOptions } from './EntryForm';
 import { entryHref, openEntry } from './navigation';
 
@@ -31,9 +31,11 @@ function EntryRow({ entry, onToggle, dates, today, agenda }: {
   const Icon = icons[entry.kind];
   const date = dateOf(entry);
   const title = entryTitle(entry);
+  const sport = sportOf(entry);
+  const funLabel = sport ? `Fun · ${sport === 'other' ? 'Sports' : sportLabels[sport]}` : '';
   const dayLabel = dates && date ? dateLabel(date, { day: 'numeric', month: 'short' }) : kinds[entry.kind];
   const overdue = !!(today && date && date < today && !entry.done);
-  const meta = agenda || (today && date === today) ? '' : overdue ? `Overdue · ${dayLabel}` : dayLabel;
+  const meta = sport || agenda || (today && date === today) ? '' : overdue ? `Overdue · ${dayLabel}` : dayLabel;
   const time = entry.starts_at ? timeLabel(entry.starts_at) : '';
   async function toggle() {
     setBusy(true);
@@ -52,7 +54,8 @@ function EntryRow({ entry, onToggle, dates, today, agenda }: {
       openEntry(entry.id);
     }}>
       <strong className={entry.done ? 'done' : ''}>{title}</strong>
-      {(meta || time || entry.value !== null) && <span className={`entry-meta${overdue ? ' overdue' : ''}`}>
+      {(meta || time || funLabel || entry.value !== null) && <span className={`entry-meta${overdue ? ' overdue' : ''}`}>
+        {funLabel && <span className="fun-event">{funLabel}</span>}
         {[meta, time, entry.value?.toLocaleString(locale)].filter(Boolean).join(' · ')}
       </span>}
     </a>
@@ -272,18 +275,21 @@ export function Calendar({ data, date, onToggle, onGoal, selected }: ViewProps &
           {Array.from({ length: slots }, (_, index) => {
             const day = start.add({ days: index });
             const key = day.toString();
-            const count = byDay.get(key)?.length ?? 0;
+            const scheduledToday = byDay.get(key) ?? [];
+            const count = scheduledToday.length;
+            const sportsCount = scheduledToday.filter((entry) => sportOf(entry)).length;
             const workouts = goalValue(checkIns, 'gym', key);
             const nutrition = goalValue(checkIns, 'nutrition', key);
             const details = [
               dateLabel(key), count && `${count} ${count === 1 ? 'entry' : 'entries'}`,
+              sportsCount && `${sportsCount} ${sportsCount === 1 ? 'sports event' : 'sports events'}`,
               workouts && `${workouts} ${workouts === 1 ? 'workout' : 'workouts'} logged`, nutrition && 'Nutrition logged',
             ].filter(Boolean);
             return <a key={key} className={day.month === active.month ? '' : 'outside'} href={`#calendar/${day}`}
               aria-current={day.equals(active) ? 'date' : undefined} aria-label={details.join(', ')}>
               <span>{day.day}</span>
               <span className="calendar-markers" aria-hidden="true">
-                {count > 0 && <span className="day-dot" />}
+                {count > 0 && <span className={sportsCount ? 'day-dot sports-dot' : 'day-dot'} />}
                 {workouts > 0 && <Dumbbell className="marker-gym" size={12} />}
                 {nutrition > 0 && <Leaf className="marker-nutrition" size={12} />}
               </span>
@@ -292,6 +298,7 @@ export function Calendar({ data, date, onToggle, onGoal, selected }: ViewProps &
         </div>
         <ul className="calendar-legend">
           <li><span className="day-dot" />Scheduled</li>
+          <li><span className="day-dot sports-dot" />Sports</li>
           {weeklyGoals.map(({ key, label, icon: Icon }) => <li key={key}>
             <Icon className={`marker-${key}`} size={15} aria-hidden="true" />{label}
           </li>)}

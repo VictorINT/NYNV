@@ -62,6 +62,8 @@ Pentru un eveniment pe care vrei să îl urmărești, alege sursa și frecvența
 
 > Verifică [sursa oficială] [frecvența] pentru programarea confirmată a [meciului sau turneului]. Când apare data și ora de start, salvează evenimentul prin instrumentul `actualizeaza_meci` al organizatorului 2027. Include URL-ul sursei și ora de start cu offset. Refolosește aceeași cheie stabilă pentru meci, fără dată, oră sau URL în cheie, și actualizează intrarea dacă se schimbă programarea. Trimite-mi linkul returnat în ChatGPT. Dacă scrierea cere aprobare, spune-mi că salvarea este în așteptare. Dacă instrumentul nu este disponibil în fundal, spune-mi și include sursa și ora ca să pot salva din conversație.
 
+**Watchlist → Sports** și **Calendar** afișează aceeași programare salvată prin `actualizeaza_meci`. Folosește prefixul `football:`, `tennis:` sau `f1:` în `tracking_key`, urmat de identificatorul stabil al evenimentului. De exemplu, `f1:2027:monaco:race` păstrează cursa separată de calificări și rămâne identic dacă ora se schimbă.
+
 Dot folosește permisiunile asociate pluginului. Salvează manual din conversație dacă o rulare în fundal nu poate scrie. [Sarcini Dot](https://learn.chatgpt.com/docs/dots/tasks-and-memory)
 
 ### Google Health pentru Fitbit

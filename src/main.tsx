@@ -6,7 +6,8 @@ import { addDomain, client, login, markGoal, preparePush, pushSupported, save, s
 import { EntryForm, type FormOptions } from './EntryForm';
 import { Calendar, Collection, Domains, Today, calendarDate, navigation } from './views';
 import { HealthDashboard } from './HealthDashboard';
-import { dateLabel, domainLabel, entryNotes, entryTitle, kinds, locale, timeLabel, today, type Entry, type Goal, type Snapshot } from './model';
+import { Watchlist } from './Watchlist';
+import { calendarEventHref, dateLabel, domainLabel, entryNotes, entryTitle, kinds, locale, sportLabels, sportOf, timeLabel, today, type Entry, type Goal, type Snapshot } from './model';
 import { entryReturn, openEntry } from './navigation';
 import './style.css';
 
@@ -199,17 +200,18 @@ function AccountPanel({ close }: { close: () => void }) {
 
 function EntryDetail({ entry, data, onEdit }: { entry: Entry | undefined; data: Snapshot; onEdit: () => void }) {
   const domain = data.domains.find((candidate) => candidate.id === entry?.domain_id);
-  const back = entry?.kind === 'event' ? 'calendar' : entry?.kind === 'watch' ? 'de-vazut' :
-    entry?.kind === 'inbox' ? 'inbox' : domain ? `domenii/${domain.id}` : 'azi';
+  const sport = entry ? sportOf(entry) : null;
+  const back = entry?.kind === 'event' ? (sport ? calendarEventHref(entry) : '#calendar') : entry?.kind === 'watch' ? '#de-vazut' :
+    entry?.kind === 'inbox' ? '#inbox' : domain ? `#domenii/${domain.id}` : '#azi';
   const from = entryReturn();
   return <>
-    <a className="text-button back" href={from ?? `#${back}`} onClick={(event) => {
+    <a className="text-button back" href={from ?? back} onClick={(event) => {
       if (!from || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
       event.preventDefault();
       history.back();
     }}><ChevronLeft size={17} /> Back</a>
     {entry ? <>
-      <header className="view-heading detail-heading"><div><p className="date-line">{kinds[entry.kind]}{domain ? ` · ${domainLabel(domain)}` : ''}</p>
+      <header className="view-heading detail-heading"><div><p className="date-line">{sport ? `Fun · ${sport === 'other' ? 'Sports' : sportLabels[sport]}` : kinds[entry.kind]}{domain ? ` · ${domainLabel(domain)}` : ''}</p>
         <h1>{entryTitle(entry)}</h1></div>
         {!(entry.kind === 'checkin' && entry.goal_key) && <button className="secondary" onClick={onEdit}>
           {entry.kind === 'inbox' ? 'Edit or move' : 'Edit'}
@@ -375,7 +377,7 @@ function App() {
             summary={healthArea ? <HealthDashboard /> : undefined} />
             : page === 'calendar' ? <Calendar {...props} selected={selected} />
             : page === 'inbox' ? <Collection title="Inbox" entries={data.entries.filter((item) => item.kind === 'inbox')} onToggle={onToggle} />
-            : page === 'de-vazut' ? <Collection title="Watchlist" entries={data.entries.filter((item) => item.kind === 'watch')} onToggle={onToggle} />
+            : page === 'de-vazut' ? <Watchlist entries={data.entries} onToggle={onToggle} />
             : page === 'cauta' ? <Collection title="Search" entries={data.entries} onToggle={onToggle} query={query} onQuery={setQuery} />
             : page === 'intrare' ? <EntryDetail entry={entry} data={data} onEdit={() => entry && onAdd({ entry })} />
             : <Today {...props} />}
