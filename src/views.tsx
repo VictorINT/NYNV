@@ -6,6 +6,7 @@ import {
 } from 'lucide-react';
 import { dateLabel, dateOf, kinds, orderScheduled, searchText, timeLabel, weekOf, type Entry, type Goal, type Snapshot } from './model';
 import type { FormOptions } from './EntryForm';
+import { entryHref, openEntry } from './navigation';
 
 export const navigation = [
   { path: 'azi', name: 'Azi', icon: Sun }, { path: 'domenii', name: 'Domenii', icon: Layers3 },
@@ -15,17 +16,21 @@ export const navigation = [
 
 const icons = { task: Circle, event: CalendarDays, resolution: Flag, checkin: Activity, watch: Clapperboard, inbox: Inbox };
 
-export function EntryList({ entries, onToggle, empty, dates = true }: {
-  entries: Entry[]; onToggle: (entry: Entry) => Promise<void>; empty: string; dates?: boolean;
+export function EntryList({ entries, onToggle, empty, dates = true, today }: {
+  entries: Entry[]; onToggle: (entry: Entry) => Promise<void>; empty: string; dates?: boolean; today?: string;
 }) {
   if (!entries.length) return <p className="empty">{empty}</p>;
-  return <ul className="entries">{entries.map((entry) => <EntryRow entry={entry} onToggle={onToggle} dates={dates} key={entry.id} />)}</ul>;
+  return <ul className="entries">{entries.map((entry) => <EntryRow entry={entry} onToggle={onToggle} dates={dates} today={today} key={entry.id} />)}</ul>;
 }
 
-function EntryRow({ entry, onToggle, dates }: { entry: Entry; onToggle: (entry: Entry) => Promise<void>; dates: boolean }) {
+function EntryRow({ entry, onToggle, dates, today }: {
+  entry: Entry; onToggle: (entry: Entry) => Promise<void>; dates: boolean; today?: string;
+}) {
   const [busy, setBusy] = useState(false);
   const Icon = icons[entry.kind];
   const date = dateOf(entry);
+  const dayLabel = dates && date ? dateLabel(date, { day: 'numeric', month: 'short' }) : kinds[entry.kind];
+  const meta = today && date === today ? '' : today && date && date < today ? `Restant · ${dayLabel}` : dayLabel;
   async function toggle() {
     setBusy(true);
     try { await onToggle(entry); } finally { setBusy(false); }
@@ -35,13 +40,17 @@ function EntryRow({ entry, onToggle, dates }: { entry: Entry; onToggle: (entry: 
       aria-label={`Finalizează: ${entry.title}`} aria-pressed={entry.done} onClick={toggle} disabled={busy}>
       {entry.done && <Check size={15} />}
     </button> : <span className="entry-icon"><Icon size={17} /></span>}
-    <a className="entry-link" href={`#intrare/${entry.id}`}>
+    <a className="entry-link" href={entryHref(entry.id)} onClick={(event) => {
+      if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      event.preventDefault();
+      openEntry(entry.id);
+    }}>
       <strong className={entry.done ? 'done' : ''}>{entry.title}</strong>
-      <span className="entry-meta">
-        {dates && date ? dateLabel(date, { day: 'numeric', month: 'short' }) : kinds[entry.kind]}
+      {(meta || entry.starts_at || entry.value !== null) && <span className="entry-meta">
+        {meta}
         {entry.starts_at && ` · ${timeLabel(entry.starts_at)}`}
         {entry.value !== null && ` · ${entry.value.toLocaleString('ro-RO')}`}
-      </span>
+      </span>}
     </a>
     {entry.reminder_at && <span className="has-reminder" title="Reminder activ"><Bell size={15} aria-label="Reminder activ" /></span>}
   </li>;
@@ -68,8 +77,10 @@ function Progress({ data, date, onGoal }: Pick<ViewProps, 'data' | 'date' | 'onG
       try { await onGoal(key, updated); } finally { setBusy(null); }
     }
     return <article className="progress-card" key={key}>
-      <div className="progress-head"><span className="progress-icon"><Icon size={20} /></span><h3>{label}</h3></div>
-      <p className="score"><strong>{total}</strong><span> / {target} {key === 'gym' ? 'antrenamente' : 'zile bifate'}</span></p>
+      <div className="progress-head">
+        <h3><Icon size={17} aria-hidden="true" />{label}</h3>
+        <span className="score">{total} / {target}<span className="sr-only"> {key === 'gym' ? 'antrenamente' : 'zile bifate'}</span></span>
+      </div>
       <div className="steps" aria-hidden="true">
         {Array.from({ length: target }, (_, index) => <span className={key === 'gym' ? index < total ? 'filled' : '' :
           records.some((entry) => entry.day === week[index]) ? 'filled' : ''} key={index} />)}
@@ -87,7 +98,7 @@ function Progress({ data, date, onGoal }: Pick<ViewProps, 'data' | 'date' | 'onG
   })}</div>;
 }
 
-export function Today({ data, date, onToggle, onAdd, onGoal }: ViewProps) {
+export function Today({ data, date, onToggle, onGoal }: ViewProps) {
   const dateKey = date.toString();
   const week = weekOf(date);
   const tasks = data.entries.filter((entry) => entry.kind === 'task' && (entry.day === dateKey ||
@@ -98,7 +109,7 @@ export function Today({ data, date, onToggle, onAdd, onGoal }: ViewProps) {
     <header className="view-heading today-heading">
       <div><p className="date-line">{dateLabel(dateKey, { weekday: 'long', day: 'numeric', month: 'long' })}</p><h1>Azi</h1></div>
       <div className="weekstrip" aria-label="Săptămâna curentă">
-        {week.map((day) => <a key={day.toString()} className={day.equals(date) ? 'current' : ''} href={`#calendar/${day}`}
+        {week.map((day) => <a key={day.toString()} href={`#calendar/${day}`}
           aria-label={dateLabel(day.toString(), { weekday: 'long', day: 'numeric', month: 'long' })}
           aria-current={day.equals(date) ? 'date' : undefined}>
           <span>{dateLabel(day.toString(), { weekday: 'short' }).replace('.', '')}</span><b>{day.day}</b>
@@ -107,11 +118,11 @@ export function Today({ data, date, onToggle, onAdd, onGoal }: ViewProps) {
     </header>
     <div className="today-grid">
       <section className="panel">
-        <div className="section-head"><h2>De făcut azi</h2><button className="text-button" onClick={() => onAdd({ kind: 'task', day: dateKey })}><Plus size={17} /> Task</button></div>
-        <EntryList entries={tasks} onToggle={onToggle} empty="Niciun task de făcut azi." />
+        <h2>De făcut azi</h2>
+        <EntryList entries={tasks} onToggle={onToggle} empty="Niciun task de făcut azi." today={dateKey} />
       </section>
       <section className="panel">
-        <div className="section-head"><h2>Urmează</h2><a className="text-button" href="#calendar">Calendar</a></div>
+        <h2>Urmează</h2>
         <EntryList entries={upcoming} onToggle={onToggle} empty="Niciun eveniment în perioada următoare." />
       </section>
     </div>
@@ -149,8 +160,8 @@ export function Domains({ data, date, onToggle, onAdd, onGoal, selected, newDoma
   </>;
 }
 
-export function Calendar({ data, date, onToggle, onAdd, selected }: ViewProps & { selected: string }) {
-  const active = /^\d{4}-\d{2}-\d{2}$/.test(selected) ? safeDate(selected, date) : date;
+export function Calendar({ data, date, onToggle, selected }: ViewProps & { selected: string }) {
+  const active = calendarDate(selected, date);
   const monthFirst = active.with({ day: 1 });
   const start = weekOf(monthFirst)[0];
   const slots = Math.ceil((monthFirst.dayOfWeek - 1 + monthFirst.daysInMonth) / 7) * 7;
@@ -161,7 +172,7 @@ export function Calendar({ data, date, onToggle, onAdd, selected }: ViewProps & 
     byDay.set(day, [...(byDay.get(day) ?? []), entry]);
   }
   return <>
-    <header className="view-heading"><h1>Calendar</h1><button className="secondary" onClick={() => onAdd({ kind: 'event', day: active.toString() })}><Plus size={18} /> Eveniment</button></header>
+    <header className="view-heading"><h1>Calendar</h1></header>
     <div className="calendar-layout">
       <section className="panel calendar-panel">
         <div className="section-head">
@@ -194,23 +205,21 @@ export function Calendar({ data, date, onToggle, onAdd, selected }: ViewProps & 
   </>;
 }
 
-function safeDate(value: string, fallback: Temporal.PlainDate) {
+export function calendarDate(value: string, fallback: Temporal.PlainDate) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return fallback;
   try {
     const date = Temporal.PlainDate.from(value);
     return date.year >= 1900 && date.year <= 2200 ? date : fallback;
   } catch { return fallback; }
 }
 
-export function Collection({ title, entries, onToggle, onAdd, kind, query, onQuery }: {
-  title: string; entries: Entry[]; onToggle: ViewProps['onToggle']; onAdd?: ViewProps['onAdd'];
-  kind?: 'inbox' | 'watch'; query?: string; onQuery?: (query: string) => void;
+export function Collection({ title, entries, onToggle, query, onQuery }: {
+  title: string; entries: Entry[]; onToggle: ViewProps['onToggle']; query?: string; onQuery?: (query: string) => void;
 }) {
   const matched = query === undefined ? entries : entries.filter((entry) =>
     searchText([entry.title, entry.notes, entry.original_text].filter(Boolean).join(' ')).includes(searchText(query)));
   return <>
-    <header className="view-heading"><h1>{title}</h1>
-      {onAdd && <button className="secondary" onClick={() => onAdd({ kind })}><Plus size={18} /> Intrare nouă</button>}
-    </header>
+    <header className="view-heading"><h1>{title}</h1></header>
     {onQuery && <label className="search-field"><Search size={20} /><input type="search" value={query} autoFocus
       aria-label="Caută în intrări" placeholder="Caută după titlu sau notițe" onChange={(event) => onQuery(event.target.value)} /></label>}
     <section className="panel collection">

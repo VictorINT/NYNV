@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import type { Session } from '@supabase/supabase-js';
-import { Bell, ChevronLeft, LogOut, Plus, Search, X } from 'lucide-react';
+import { Bell, ChevronLeft, CircleUserRound, LogOut, Plus, Search, X } from 'lucide-react';
 import { addDomain, client, login, markGoal, pushSupported, save, setPush, snapshot, vapidKey } from './api';
 import { EntryForm, type FormOptions } from './EntryForm';
-import { Calendar, Collection, Domains, Today, navigation } from './views';
+import { Calendar, Collection, Domains, Today, calendarDate, navigation } from './views';
 import { dateLabel, kinds, timeLabel, today, type Entry, type Goal, type Snapshot } from './model';
+import { entryReturn, openEntry } from './navigation';
 import './style.css';
 
 const readRoute = () => window.location.hash.slice(1).split('/');
@@ -15,8 +16,27 @@ const authError = () => new URLSearchParams(location.search).has('error') || new
 function Dialog({ title, children, close }: { title: string; children: ReactNode; close: () => void }) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
-    ref.current?.showModal();
-    ref.current?.querySelector<HTMLElement>('[data-initial-focus]')?.focus();
+    const dialog = ref.current;
+    const opener = document.activeElement;
+    const at = location.hash;
+    dialog?.showModal();
+    dialog?.querySelector<HTMLElement>('[data-initial-focus]')?.focus();
+    const viewport = window.visualViewport;
+    const fitKeyboard = () => {
+      if (!dialog || !viewport) return;
+      dialog.toggleAttribute('data-keyboard', window.innerHeight - viewport.height > 100 && viewport.scale === 1);
+      dialog.style.setProperty('--keyboard-top', `${viewport.offsetTop}px`);
+      dialog.style.setProperty('--keyboard-height', `${viewport.height}px`);
+    };
+    fitKeyboard();
+    viewport?.addEventListener('resize', fitKeyboard);
+    viewport?.addEventListener('scroll', fitKeyboard);
+    return () => {
+      viewport?.removeEventListener('resize', fitKeyboard);
+      viewport?.removeEventListener('scroll', fitKeyboard);
+      dialog?.close();
+      if (location.hash === at && opener instanceof HTMLElement && opener.isConnected) opener.focus({ preventScroll: true });
+    };
   }, []);
   return <dialog ref={ref} aria-labelledby="dialog-title" onCancel={(event) => { event.preventDefault(); close(); }}>
     <div className="dialog-head"><h2 id="dialog-title">{title}</h2><button className="icon-btn" type="button" aria-label="Închide" onClick={close}><X size={21} /></button></div>
@@ -77,12 +97,42 @@ function PushPanel({ close }: { close: () => void }) {
   </Dialog>;
 }
 
+function AccountPanel({ close }: { close: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  async function signOut() {
+    setBusy(true);
+    setError('');
+    try {
+      if (localStorage.getItem('organizer-push') === 'true') await setPush(false);
+      const { error } = await client!.auth.signOut({ scope: 'local' });
+      if (error) throw new Error('Deconectarea nu a reușit.');
+      close();
+    } catch (problem) {
+      setError((problem as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return <Dialog title="Cont" close={close}>
+    <button className="secondary" type="button" disabled={busy} onClick={signOut}>
+      <LogOut size={18} />{busy ? 'Se deconectează…' : 'Deconectare'}
+    </button>
+    {error && <p className="feedback error" role="alert">{error}</p>}
+  </Dialog>;
+}
+
 function EntryDetail({ entry, data, onEdit }: { entry: Entry | undefined; data: Snapshot; onEdit: () => void }) {
   const domain = data.domains.find((candidate) => candidate.id === entry?.domain_id);
   const back = entry?.kind === 'event' ? 'calendar' : entry?.kind === 'watch' ? 'de-vazut' :
     entry?.kind === 'inbox' ? 'inbox' : domain ? `domenii/${domain.id}` : 'azi';
+  const from = entryReturn();
   return <>
-    <a className="text-button back" href={`#${back}`}><ChevronLeft size={17} /> Înapoi</a>
+    <a className="text-button back" href={from ?? `#${back}`} onClick={(event) => {
+      if (!from || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      event.preventDefault();
+      history.back();
+    }}><ChevronLeft size={17} /> Înapoi</a>
     {entry ? <>
       <header className="view-heading detail-heading"><div><p className="date-line">{kinds[entry.kind]}{domain ? ` · ${domain.name}` : ''}</p>
         <h1>{entry.title}</h1></div>
@@ -115,7 +165,7 @@ function App() {
   const [data, setData] = useState<Snapshot | null>(null);
   const [error, setError] = useState(authError() ? 'Conectarea cu acest cont Google nu a reușit.' : '');
   const [notice, setNotice] = useState('');
-  const [modal, setModal] = useState<FormOptions | 'domain' | 'push' | null>(null);
+  const [modal, setModal] = useState<FormOptions | 'domain' | 'push' | 'account' | null>(null);
   const [query, setQuery] = useState('');
   const [date, setDate] = useState(today);
   const fetchId = useRef(0);
@@ -177,7 +227,7 @@ function App() {
 
   if (!session) return <div className="login">
     <main className="login-card">
-      <a className="brand login-brand" href="./" aria-label="Organizator personal 2027"><span>20<span>27</span></span></a>
+      <div className="brand login-brand" aria-hidden="true"><span>20<span>27</span></span></div>
       <h1>Organizator personal</h1>
       {session === undefined ? <p role="status">Se verifică sesiunea…</p> : <button className="primary" disabled={!client}
         onClick={() => login().catch((problem: Error) => setError(problem.message))}>Continuă cu Google</button>}
@@ -186,9 +236,17 @@ function App() {
     </main>
   </div>;
 
-  const page = route[0] || 'azi';
+  const page = navigation.some(({ path }) => path === route[0]) || route[0] === 'cauta' || route[0] === 'intrare'
+    ? route[0] : 'azi';
   const selected = route[1] || '';
   const onAdd = (options?: FormOptions) => setModal(options ?? {});
+  const domain = data?.domains.find(({ id }) => id === selected) ?? data?.domains[0];
+  const addOptions: FormOptions = page === 'azi' ? { kind: 'task', day: date.toString() }
+    : page === 'calendar' ? { kind: 'event', day: calendarDate(selected, date).toString() }
+    : page === 'inbox' ? { kind: 'inbox' }
+    : page === 'de-vazut' ? { kind: 'watch' }
+    : page === 'domenii' ? { domain: domain?.id }
+    : {};
   const onToggle = (entry: Entry) => attempt(() => save({ request_id: crypto.randomUUID(), id: entry.id, done: !entry.done }));
   const onGoal = (goal: Goal, updated: number) => attempt(() => markGoal(goal, updated));
   const props = data && { data, date, onAdd, onToggle, onGoal };
@@ -196,27 +254,24 @@ function App() {
   const close = () => setModal(null);
   return <div className="shell">
     <aside className="sidebar">
-      <a className="brand" href="#azi"><span>20<span>27</span></span><small>Organizator<br />personal</small></a>
+      <div className="brand"><span>20<span>27</span></span><small>Organizator<br />personal</small></div>
       <nav className="nav" aria-label="Navigare principală">
         {navigation.map(({ path, name, icon: Icon }) => <a key={path} href={`#${path}`} aria-current={page === path ? 'page' : undefined}><Icon size={20} /><span>{name}</span></a>)}
       </nav>
       <div className="side-footer">
-        <button onClick={async () => {
-          try {
-            if (localStorage.getItem('organizer-push') === 'true') await setPush(false);
-            const { error } = await client!.auth.signOut({ scope: 'local' });
-            if (error) throw new Error('Deconectarea nu a reușit.');
-          } catch (problem) { setError((problem as Error).message); }
-        }}><LogOut size={18} /><span>Deconectare</span></button>
+        <button type="button" onClick={() => setModal('account')}><CircleUserRound size={18} /><span>Cont</span></button>
       </div>
     </aside>
     <div className="workspace">
       <header className="topbar">
-        <a className="mobile-brand" href="#azi" aria-label="Azi · 2027">20<span>27</span></a>
+        <div className="mobile-identity">
+          <span className="mobile-brand">20<span>27</span></span>
+          <button className="icon-btn" type="button" onClick={() => setModal('account')} aria-label="Cont"><CircleUserRound size={20} /></button>
+        </div>
         <div className="topbar-actions">
           <a className="icon-btn" href="#cauta" aria-label="Caută"><Search size={20} /></a>
           <button className="icon-btn" onClick={() => setModal('push')} aria-label="Notificări"><Bell size={20} /></button>
-          <button className="primary add" disabled={!data} onClick={() => onAdd()}><Plus size={19} /> Adaugă</button>
+          <button className="primary add" disabled={!data} onClick={() => onAdd(addOptions)}><Plus size={19} /> Adaugă</button>
         </div>
       </header>
       <main className="main" ref={mainRef} tabIndex={-1}>
@@ -226,8 +281,8 @@ function App() {
         {props && <>
           {page === 'domenii' ? <Domains {...props} selected={selected} newDomain={() => setModal('domain')} />
             : page === 'calendar' ? <Calendar {...props} selected={selected} />
-            : page === 'inbox' ? <Collection title="Inbox" entries={data.entries.filter((item) => item.kind === 'inbox')} onToggle={onToggle} onAdd={onAdd} kind="inbox" />
-            : page === 'de-vazut' ? <Collection title="De văzut" entries={data.entries.filter((item) => item.kind === 'watch')} onToggle={onToggle} onAdd={onAdd} kind="watch" />
+            : page === 'inbox' ? <Collection title="Inbox" entries={data.entries.filter((item) => item.kind === 'inbox')} onToggle={onToggle} />
+            : page === 'de-vazut' ? <Collection title="De văzut" entries={data.entries.filter((item) => item.kind === 'watch')} onToggle={onToggle} />
             : page === 'cauta' ? <Collection title="Caută" entries={data.entries} onToggle={onToggle} query={query} onQuery={setQuery} />
             : page === 'intrare' ? <EntryDetail entry={entry} data={data} onEdit={() => entry && onAdd({ entry })} />
             : <Today {...props} />}
@@ -235,6 +290,7 @@ function App() {
       </main>
     </div>
     {modal === 'push' && <PushPanel close={close} />}
+    {modal === 'account' && <AccountPanel close={close} />}
     {modal === 'domain' && <Dialog title="Domeniu nou" close={close}>
       <DomainForm onSave={async (name) => {
         const created = await addDomain(name);
@@ -253,7 +309,7 @@ function App() {
         });
         setNotice(`Salvat: ${saved.title}`);
         close();
-        location.hash = `intrare/${saved.id}`;
+        openEntry(saved.id);
         await refresh();
       }} />
     </Dialog>}
