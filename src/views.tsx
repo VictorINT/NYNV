@@ -65,39 +65,68 @@ type ViewProps = {
   onAdd: (options?: FormOptions) => void; onGoal: (goal: Goal, updated: number) => Promise<void>;
 };
 
+const weeklyGoals = [
+  { key: 'gym', label: 'Workouts', icon: Dumbbell, target: 3, unit: 'workouts', button: 'Log workout' },
+  { key: 'nutrition', label: 'Nutrition', icon: Leaf, target: 7, unit: 'days logged', button: 'Log today' },
+] as const;
+type WeeklyGoal = typeof weeklyGoals[number];
+
+function goalCheckIns(entries: Entry[]) {
+  const days = new Map<string, Partial<Record<Goal, number>>>();
+  for (const entry of entries) {
+    if (entry.kind !== 'checkin' || !entry.goal_key || !entry.day || !entry.value || entry.value < 0) continue;
+    const day = days.get(entry.day) ?? {};
+    day[entry.goal_key] = entry.value;
+    days.set(entry.day, day);
+  }
+  return days;
+}
+
+function goalValue(checkIns: ReturnType<typeof goalCheckIns>, key: Goal, day: string) {
+  const value = checkIns.get(day)?.[key] ?? 0;
+  return key === 'nutrition' ? Number(value > 0) : value;
+}
+
+function GoalBar({ goal: { key, target }, values }: { goal: WeeklyGoal; values: number[] }) {
+  const total = values.reduce((sum, value) => sum + value, 0);
+  return <div className="steps" aria-hidden="true">
+    {Array.from({ length: target }, (_, index) => <span className={(key === 'gym' ? index < total : values[index] > 0)
+      ? 'filled' : ''} key={index} />)}
+  </div>;
+}
+
+function GoalActions({ goal: { key, button }, value, onGoal }: {
+  goal: WeeklyGoal; value: number; onGoal: ViewProps['onGoal'];
+}) {
+  const [busy, setBusy] = useState(false);
+  async function record(updated: number) {
+    setBusy(true);
+    try { await onGoal(key, updated); } finally { setBusy(false); }
+  }
+  return key === 'gym' ? <div className="goal-actions">
+    <button type="button" className="goal-button" disabled={busy || value >= 99}
+      onClick={() => record(value + 1)}><Plus size={16} aria-hidden="true" />{button}</button>
+    {value > 0 && <button type="button" className="goal-button" disabled={busy}
+      aria-label="Remove one workout from today" onClick={() => record(value - 1)}><Minus size={16} aria-hidden="true" /></button>}
+  </div> : <button type="button" className="goal-button" aria-pressed={value > 0} disabled={busy}
+    onClick={() => record(value > 0 ? 0 : 1)}>
+    {value > 0 ? <Check size={16} aria-hidden="true" /> : <Plus size={16} aria-hidden="true" />}{button}
+  </button>;
+}
+
 function Progress({ data, date, onGoal }: Pick<ViewProps, 'data' | 'date' | 'onGoal'>) {
-  const [busy, setBusy] = useState<Goal | null>(null);
   const week = weekOf(date).map(String);
-  const dateKey = date.toString();
-  return <div className="progress-grid">{([
-    { key: 'gym', label: 'Workouts', icon: Dumbbell, target: 3, button: 'Log workout' },
-    { key: 'nutrition', label: 'Nutrition', icon: Leaf, target: 7, button: 'Log today' },
-  ] as const).map(({ key, label, icon: Icon, target, button }) => {
-    const records = data.entries.filter((entry) => entry.kind === 'checkin' && entry.goal_key === key && entry.day && week.includes(entry.day));
-    const loggedToday = records.find((entry) => entry.day === dateKey)?.value ?? 0;
-    const total = records.reduce((sum, entry) => sum + (entry.value ?? 0), 0);
-    async function record(updated: number) {
-      setBusy(key);
-      try { await onGoal(key, updated); } finally { setBusy(null); }
-    }
+  const checkIns = goalCheckIns(data.entries);
+  return <div className="progress-grid">{weeklyGoals.map((goal) => {
+    const { key, label, icon: Icon, target, unit } = goal;
+    const values = week.map((day) => goalValue(checkIns, key, day));
     return <article className="progress-card" key={key}>
       <div className="progress-head">
         <h3><Icon size={17} aria-hidden="true" />{label}</h3>
-        <span className="score"><strong>{total}</strong> / {target}<span className="sr-only"> {key === 'gym' ? 'workouts' : 'days logged'}</span></span>
+        <span className="score"><strong>{values.reduce((sum, value) => sum + value, 0)}</strong> / {target}<span className="sr-only"> {unit}</span></span>
       </div>
-      <div className="steps" aria-hidden="true">
-        {Array.from({ length: target }, (_, index) => <span className={key === 'gym' ? index < total ? 'filled' : '' :
-          records.some((entry) => entry.day === week[index]) ? 'filled' : ''} key={index} />)}
-      </div>
-      {key === 'gym' ? <div className="goal-actions">
-        <button type="button" className="goal-button" disabled={busy !== null || loggedToday >= 99}
-          onClick={() => record(loggedToday + 1)}><Plus size={16} />{button}</button>
-        {loggedToday > 0 && <button type="button" className="goal-button" disabled={busy !== null}
-          aria-label="Remove one workout from today" onClick={() => record(loggedToday - 1)}><Minus size={16} /></button>}
-      </div> : <button type="button" className="goal-button" aria-pressed={loggedToday > 0} disabled={busy !== null}
-        onClick={() => record(loggedToday > 0 ? 0 : 1)}>
-        {loggedToday ? <Check size={16} /> : <Plus size={16} />}{button}
-      </button>}
+      <GoalBar goal={goal} values={values} />
+      <GoalActions goal={goal} value={goalValue(checkIns, key, date.toString())} onGoal={onGoal} />
     </article>;
   })}</div>;
 }
@@ -172,9 +201,53 @@ export function Domains({ data, date, onToggle, onAdd, onGoal, selected, newDoma
   </>;
 }
 
-export function Calendar({ data, date, onToggle, selected }: ViewProps & { selected: string }) {
+function GoalTracker({ active, todayDate, checkIns, onGoal }: {
+  active: Temporal.PlainDate; todayDate: Temporal.PlainDate; checkIns: ReturnType<typeof goalCheckIns>;
+  onGoal: ViewProps['onGoal'];
+}) {
+  const week = weekOf(active).map(String);
+  const todayKey = todayDate.toString();
+  const activeKey = active.toString();
+  const upcoming = week[0] > todayKey;
+  const ended = week[6] < todayKey;
+  const formatRange = (day: string) => dateLabel(day, { day: 'numeric', month: 'short' });
+  return <section className="panel goal-tracker" aria-labelledby="calendar-goal-title">
+    <header className="section-head">
+      <h2 id="calendar-goal-title">Goal tracker</h2>
+      <span className="week-range">{formatRange(week[0])} – {formatRange(week[6])}</span>
+    </header>
+    <div className="tracker-goals">
+      {weeklyGoals.map((goal) => {
+        const { key, label, target, unit, icon: Icon } = goal;
+        const values = week.map((day) => goalValue(checkIns, key, day));
+        const total = values.reduce((sum, value) => sum + value, 0);
+        const reached = total >= target;
+        const dailyValue = goalValue(checkIns, key, activeKey);
+        const status = reached ? 'Goal met' : upcoming ? 'Upcoming' : !total ? 'No check-ins' : ended ? 'Target not reached' : 'In progress';
+        return <article className="tracker-goal" key={key}>
+          <div className="progress-head">
+            <h3><Icon className={`marker-${key}`} size={18} aria-hidden="true" />{label}</h3>
+            <span className="tracker-total"><strong>{total}</strong> / {target} {unit}</span>
+          </div>
+          <GoalBar goal={goal} values={values} />
+          <div className="tracker-detail">
+            <span className={reached ? 'tracker-status met' : 'tracker-status'}>
+              {reached && <Check size={15} aria-hidden="true" />}{status}
+            </span>
+            {activeKey <= todayKey && <span>{formatRange(activeKey)} · {dailyValue === 0 ? 'No log'
+              : key === 'gym' ? `${dailyValue} ${dailyValue === 1 ? 'workout' : 'workouts'}` : 'Logged'}</span>}
+          </div>
+          {activeKey === todayKey && <GoalActions goal={goal} value={dailyValue} onGoal={onGoal} />}
+        </article>;
+      })}
+    </div>
+  </section>;
+}
+
+export function Calendar({ data, date, onToggle, onGoal, selected }: ViewProps & { selected: string }) {
   const active = calendarDate(selected, date);
   const monthFirst = active.with({ day: 1 });
+  const checkIns = goalCheckIns(data.entries);
   const start = weekOf(monthFirst)[0];
   const slots = Math.ceil((monthFirst.dayOfWeek - 1 + monthFirst.daysInMonth) / 7) * 7;
   const scheduled = data.entries.filter((entry) => (entry.kind === 'event' || entry.kind === 'task') && dateOf(entry)).sort(orderScheduled);
@@ -198,21 +271,41 @@ export function Calendar({ data, date, onToggle, selected }: ViewProps & { selec
           {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((day) => <span className="weekday" key={day}>{day}</span>)}
           {Array.from({ length: slots }, (_, index) => {
             const day = start.add({ days: index });
-            const count = byDay.get(day.toString())?.length ?? 0;
-            return <a key={day.toString()} className={day.month === active.month ? '' : 'outside'} href={`#calendar/${day}`}
-              aria-current={day.equals(active) ? 'date' : undefined}
-              aria-label={dateLabel(day.toString()) + (count ? `, ${count} ${count === 1 ? 'entry' : 'entries'}` : '')}>
-              <span>{day.day}</span>{count > 0 && <span className="day-dot" />}
+            const key = day.toString();
+            const count = byDay.get(key)?.length ?? 0;
+            const workouts = goalValue(checkIns, 'gym', key);
+            const nutrition = goalValue(checkIns, 'nutrition', key);
+            const details = [
+              dateLabel(key), count && `${count} ${count === 1 ? 'entry' : 'entries'}`,
+              workouts && `${workouts} ${workouts === 1 ? 'workout' : 'workouts'} logged`, nutrition && 'Nutrition logged',
+            ].filter(Boolean);
+            return <a key={key} className={day.month === active.month ? '' : 'outside'} href={`#calendar/${day}`}
+              aria-current={day.equals(active) ? 'date' : undefined} aria-label={details.join(', ')}>
+              <span>{day.day}</span>
+              <span className="calendar-markers" aria-hidden="true">
+                {count > 0 && <span className="day-dot" />}
+                {workouts > 0 && <Dumbbell className="marker-gym" size={12} />}
+                {nutrition > 0 && <Leaf className="marker-nutrition" size={12} />}
+              </span>
             </a>;
           })}
         </div>
+        <ul className="calendar-legend">
+          <li><span className="day-dot" />Scheduled</li>
+          {weeklyGoals.map(({ key, label, icon: Icon }) => <li key={key}>
+            <Icon className={`marker-${key}`} size={15} aria-hidden="true" />{label}
+          </li>)}
+        </ul>
       </section>
-      <section className="panel">
-        <div className="section-head"><h2>{dateLabel(active.toString())}</h2>
-          {!active.equals(date) && <a className="text-button" href="#calendar">Today</a>}
-        </div>
-        <EntryList entries={byDay.get(active.toString()) ?? []} dates={false} onToggle={onToggle} empty="No entries on this date." />
-      </section>
+      <div className="calendar-side">
+        <GoalTracker active={active} todayDate={date} checkIns={checkIns} onGoal={onGoal} />
+        <section className="panel">
+          <div className="section-head"><h2>{dateLabel(active.toString())}</h2>
+            {!active.equals(date) && <a className="text-button" href="#calendar">Today</a>}
+          </div>
+          <EntryList entries={byDay.get(active.toString()) ?? []} dates={false} onToggle={onToggle} empty="No entries on this date." />
+        </section>
+      </div>
     </div>
   </>;
 }

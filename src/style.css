@@ -173,11 +173,30 @@ h3 { font-size: .9375rem; font-weight: 650; }
 .month-controls { display: flex; flex: none; }
 .calendar-grid { display: grid; grid-template-columns: repeat(7, minmax(0,1fr)); gap: 4px; text-align: center; }
 .weekday { padding: 6px 0; color: var(--muted); font-size: .8125rem; }
-.calendar-grid a { min-height: 46px; position: relative; display: grid; place-content: center; border: 1px solid var(--line); border-radius: 7px; text-decoration: none; background: var(--rail); font-variant-numeric: tabular-nums; }
+.calendar-grid a { min-height: 56px; padding: 3px 0; display: grid; justify-items: center; align-content: center; gap: 1px; border: 1px solid var(--line); border-radius: 7px; text-decoration: none; background: var(--rail); font-variant-numeric: tabular-nums; }
 .calendar-grid a:hover { background: var(--surface-hover); }
 .calendar-grid .outside { color: var(--muted); border-color: transparent; background: transparent; }
 .calendar-grid a[aria-current] { background: var(--accent-surface); border-color: var(--accent); color: var(--accent); font-weight: 700; }
-.day-dot { position: absolute; bottom: 4px; left: calc(50% - 2px); width: 4px; height: 4px; border-radius: 50%; background: currentColor; }
+.calendar-markers { display: flex; align-items: center; gap: 3px; height: 13px; }
+.calendar-markers svg { width: clamp(8px, 2.8vw, 12px); height: auto; }
+.day-dot { display: inline-block; flex: none; width: 5px; height: 5px; border-radius: 50%; background: var(--muted); }
+.calendar-legend { display: flex; flex-wrap: wrap; gap: 6px 15px; list-style: none; margin: 15px 0 0; padding: 0; color: var(--muted); font-size: .79rem; }
+.calendar-legend li { display: flex; align-items: center; gap: 5px; }
+.marker-gym { color: var(--accent); }
+.marker-nutrition, .tracker-status.met { color: #a7d6a8; }
+.calendar-side { display: grid; gap: 16px; min-width: 0; }
+.goal-tracker .section-head { flex-wrap: wrap; margin-bottom: 12px; }
+.tracker-goals { display: grid; gap: 12px; }
+.tracker-goal { min-width: 0; padding: 12px; border: 1px solid var(--line); border-radius: 9px; background: var(--rail); }
+.tracker-goal .progress-head { flex-wrap: wrap; }
+.tracker-goal .progress-head .marker-gym { color: var(--accent); }
+.tracker-goal .progress-head .marker-nutrition { color: #a7d6a8; }
+.tracker-goal:has(.marker-nutrition) .steps .filled { background: #a7d6a8; }
+.tracker-total, .tracker-detail { color: var(--muted); font-size: .8125rem; }
+.tracker-total strong { color: var(--text); font-size: 1rem; }
+.tracker-detail { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 4px 10px; margin-top: 8px; }
+.tracker-status { display: inline-flex; gap: 4px; align-items: center; color: var(--text); }
+.tracker-goal .goal-button { padding-inline: 5px; }
 .search-field { display: flex; align-items: center; gap: 9px; background: var(--surface); color: var(--muted); border: 1px solid var(--control); border-radius: 9px; padding: 0 12px; max-width: 490px; margin-bottom: 14px; }
 .search-field input { border: 0; background: transparent; min-height: 46px; min-width: 0; width: 100%; color: var(--text); }
 .search-field:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
