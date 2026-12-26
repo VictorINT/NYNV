@@ -5,7 +5,7 @@ import { Bell, ChevronLeft, CircleUserRound, LogOut, Plus, Search, X } from 'luc
 import { addDomain, client, login, markGoal, pushSupported, save, setPush, snapshot, vapidKey } from './api';
 import { EntryForm, type FormOptions } from './EntryForm';
 import { Calendar, Collection, Domains, Today, calendarDate, navigation } from './views';
-import { dateLabel, kinds, timeLabel, today, type Entry, type Goal, type Snapshot } from './model';
+import { dateLabel, domainLabel, entryNotes, entryTitle, kinds, locale, timeLabel, today, type Entry, type Goal, type Snapshot } from './model';
 import { entryReturn, openEntry } from './navigation';
 import './style.css';
 
@@ -39,7 +39,7 @@ function Dialog({ title, children, close }: { title: string; children: ReactNode
     };
   }, []);
   return <dialog ref={ref} aria-labelledby="dialog-title" onCancel={(event) => { event.preventDefault(); close(); }}>
-    <div className="dialog-head"><h2 id="dialog-title">{title}</h2><button className="icon-btn" type="button" aria-label="Închide" onClick={close}><X size={21} /></button></div>
+    <div className="dialog-head"><h2 id="dialog-title">{title}</h2><button className="icon-btn" type="button" aria-label="Close" onClick={close}><X size={21} /></button></div>
     {children}
   </dialog>;
 }
@@ -50,7 +50,7 @@ function DomainForm({ onSave }: { onSave: (name: string) => Promise<void> }) {
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const name = String(new FormData(event.currentTarget).get('name')).trim();
-    if (!name) return setError('Scrie numele domeniului.');
+    if (!name) return setError('Enter an area name.');
     setBusy(true);
     setError('');
     try { await onSave(name); }
@@ -58,9 +58,9 @@ function DomainForm({ onSave }: { onSave: (name: string) => Promise<void> }) {
     finally { setBusy(false); }
   }
   return <form className="form" onSubmit={submit}>
-    <label>Nume<input name="name" data-initial-focus maxLength={100} required disabled={busy} /></label>
+    <label>Name<input name="name" data-initial-focus maxLength={100} required disabled={busy} /></label>
     {error && <p className="feedback error" role="alert">{error}</p>}
-    <button className="primary" disabled={busy}>{busy ? 'Se salvează…' : 'Adaugă domeniul'}</button>
+    <button className="primary" disabled={busy}>{busy ? 'Saving…' : 'Add area'}</button>
   </form>;
 }
 
@@ -78,20 +78,20 @@ function PushPanel({ close }: { close: () => void }) {
     }).catch(() => { if (mounted) setEnabled(false); });
     return () => { mounted = false; };
   }, [available]);
-  return <Dialog title="Notificări" close={close}>
+  return <Dialog title="Notifications" close={close}>
     <div className="form">
-      <p>Primești remindere pe acest dispozitiv chiar și când organizatorul este închis.</p>
-      <p>Pe iPhone, deschide site-ul în Safari, adaugă-l pe ecranul principal și activează notificările din aplicația instalată.</p>
+      <p>Get reminders on this device even when the organizer is closed.</p>
+      <p>On iPhone, open the site in Safari, add it to your Home Screen, then enable notifications from the installed app.</p>
       {available ? <button className="primary" disabled={busy} onClick={async () => {
         setBusy(true); setMessage('');
         try {
           await setPush(!enabled);
           setEnabled(!enabled);
-          setMessage(enabled ? 'Notificări oprite.' : 'Notificări activate.');
+          setMessage(enabled ? 'Notifications turned off.' : 'Notifications turned on.');
         } catch (problem) { setMessage((problem as Error).message); }
         finally { setBusy(false); }
-      }}>{busy ? 'Se actualizează…' : enabled ? 'Oprește notificările' : 'Activează notificările'}</button>
-        : <p className="feedback">Notificările nu sunt disponibile pe acest dispozitiv.</p>}
+      }}>{busy ? 'Updating…' : enabled ? 'Turn off notifications' : 'Turn on notifications'}</button>
+        : <p className="feedback">Notifications are unavailable on this device.</p>}
       <p role="status">{message}</p>
     </div>
   </Dialog>;
@@ -106,7 +106,7 @@ function AccountPanel({ close }: { close: () => void }) {
     try {
       if (localStorage.getItem('organizer-push') === 'true') await setPush(false);
       const { error } = await client!.auth.signOut({ scope: 'local' });
-      if (error) throw new Error('Deconectarea nu a reușit.');
+      if (error) throw new Error('Could not sign out. Try again.');
       close();
     } catch (problem) {
       setError((problem as Error).message);
@@ -114,9 +114,9 @@ function AccountPanel({ close }: { close: () => void }) {
       setBusy(false);
     }
   }
-  return <Dialog title="Cont" close={close}>
+  return <Dialog title="Account" close={close}>
     <button className="secondary" type="button" disabled={busy} onClick={signOut}>
-      <LogOut size={18} />{busy ? 'Se deconectează…' : 'Deconectare'}
+      <LogOut size={18} />{busy ? 'Signing out…' : 'Sign out'}
     </button>
     {error && <p className="feedback error" role="alert">{error}</p>}
   </Dialog>;
@@ -132,30 +132,30 @@ function EntryDetail({ entry, data, onEdit }: { entry: Entry | undefined; data: 
       if (!from || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
       event.preventDefault();
       history.back();
-    }}><ChevronLeft size={17} /> Înapoi</a>
+    }}><ChevronLeft size={17} /> Back</a>
     {entry ? <>
-      <header className="view-heading detail-heading"><div><p className="date-line">{kinds[entry.kind]}{domain ? ` · ${domain.name}` : ''}</p>
-        <h1>{entry.title}</h1></div>
+      <header className="view-heading detail-heading"><div><p className="date-line">{kinds[entry.kind]}{domain ? ` · ${domainLabel(domain)}` : ''}</p>
+        <h1>{entryTitle(entry)}</h1></div>
         {!(entry.kind === 'checkin' && entry.goal_key) && <button className="secondary" onClick={onEdit}>
-          {entry.kind === 'inbox' ? 'Corectează sau mută' : 'Editează'}
+          {entry.kind === 'inbox' ? 'Edit or move' : 'Edit'}
         </button>}
       </header>
       <section className="panel detail-body">
         <dl>
-          {entry.day && <div><dt>{entry.kind === 'task' ? 'Termen' : 'Data'}</dt><dd>{dateLabel(entry.day)}</dd></div>}
-          {entry.starts_at && <div><dt>Ora de start</dt><dd>{dateTime(entry.starts_at)} · București</dd></div>}
+          {entry.day && <div><dt>{entry.kind === 'task' ? 'Due date' : 'Date'}</dt><dd>{dateLabel(entry.day)}</dd></div>}
+          {entry.starts_at && <div><dt>Starts</dt><dd>{dateTime(entry.starts_at)} · Bucharest</dd></div>}
           {entry.kind === 'event' &&
-            <div><dt>Reminder</dt><dd>{entry.reminder_at ? dateTime(entry.reminder_at) + ` (${entry.reminder_minutes} min înainte)` : 'Oprit'}</dd></div>}
-          {entry.kind === 'task' && <div><dt>Stare</dt><dd>{entry.done ? 'Finalizat' : 'De făcut'}</dd></div>}
-          {entry.value !== null && <div><dt>Valoare</dt><dd>{entry.value.toLocaleString('ro-RO')}</dd></div>}
-          {entry.source_url && <div><dt>Sursă</dt><dd><a href={entry.source_url} target="_blank" rel="noreferrer">Deschide sursa</a></dd></div>}
-          {entry.notes && <div><dt>Notițe</dt><dd>{entry.notes}</dd></div>}
-          {entry.original_text && <div><dt>Text original</dt><dd>{entry.original_text}</dd></div>}
+            <div><dt>Reminder</dt><dd>{entry.reminder_at ? dateTime(entry.reminder_at) + ` (${entry.reminder_minutes} min before)` : 'Off'}</dd></div>}
+          {entry.kind === 'task' && <div><dt>Status</dt><dd>{entry.done ? 'Done' : 'To do'}</dd></div>}
+          {entry.value !== null && <div><dt>Value</dt><dd>{entry.value.toLocaleString(locale)}</dd></div>}
+          {entry.source_url && <div><dt>Source</dt><dd><a href={entry.source_url} target="_blank" rel="noreferrer">Open source</a></dd></div>}
+          {entry.notes && <div><dt>Notes</dt><dd>{entryNotes(entry)}</dd></div>}
+          {entry.original_text && <div><dt>Original text</dt><dd>{entry.original_text}</dd></div>}
         </dl>
         {!entry.day && !entry.starts_at && entry.kind !== 'task' && entry.value === null &&
-          !entry.source_url && !entry.notes && !entry.original_text && <p className="empty">Niciun detaliu adăugat.</p>}
+          !entry.source_url && !entry.notes && !entry.original_text && <p className="empty">No details yet.</p>}
       </section>
-    </> : <h1>Intrarea nu a fost găsită</h1>}
+    </> : <h1>Entry not found</h1>}
   </>;
 }
 
@@ -163,7 +163,7 @@ function App() {
   const [session, setSession] = useState<Session | null | undefined>(client ? undefined : null);
   const [route, setRoute] = useState(readRoute);
   const [data, setData] = useState<Snapshot | null>(null);
-  const [error, setError] = useState(authError() ? 'Conectarea cu acest cont Google nu a reușit.' : '');
+  const [error, setError] = useState(authError() ? 'Could not sign in with this Google account.' : '');
   const [notice, setNotice] = useState('');
   const [modal, setModal] = useState<FormOptions | 'domain' | 'push' | 'account' | null>(null);
   const [query, setQuery] = useState('');
@@ -228,10 +228,10 @@ function App() {
   if (!session) return <div className="login">
     <main className="login-card">
       <div className="brand login-brand" aria-hidden="true"><span>20<span>27</span></span></div>
-      <h1>Organizator personal</h1>
-      {session === undefined ? <p role="status">Se verifică sesiunea…</p> : <button className="primary" disabled={!client}
-        onClick={() => login().catch((problem: Error) => setError(problem.message))}>Continuă cu Google</button>}
-      {!client && <p className="feedback">Conexiunea cu Supabase trebuie configurată.</p>}
+      <h1>Personal organizer</h1>
+      {session === undefined ? <p role="status">Checking your session…</p> : <button className="primary" disabled={!client}
+        onClick={() => login().catch((problem: Error) => setError(problem.message))}>Continue with Google</button>}
+      {!client && <p className="feedback">Supabase connection is not configured.</p>}
       {error && <p className="feedback error" role="alert">{error}</p>}
     </main>
   </div>;
@@ -254,36 +254,36 @@ function App() {
   const close = () => setModal(null);
   return <div className="shell">
     <aside className="sidebar">
-      <div className="brand"><span>20<span>27</span></span><small>Organizator<br />personal</small></div>
-      <nav className="nav" aria-label="Navigare principală">
+      <div className="brand"><span>20<span>27</span></span><small>Personal<br />organizer</small></div>
+      <nav className="nav" aria-label="Main navigation">
         {navigation.map(({ path, name, icon: Icon }) => <a key={path} href={`#${path}`} aria-current={page === path ? 'page' : undefined}><Icon size={20} /><span>{name}</span></a>)}
       </nav>
       <div className="side-footer">
-        <button type="button" onClick={() => setModal('account')}><CircleUserRound size={18} /><span>Cont</span></button>
+        <button type="button" onClick={() => setModal('account')}><CircleUserRound size={18} /><span>Account</span></button>
       </div>
     </aside>
     <div className="workspace">
       <header className="topbar">
         <div className="mobile-identity">
           <span className="mobile-brand">20<span>27</span></span>
-          <button className="icon-btn" type="button" onClick={() => setModal('account')} aria-label="Cont"><CircleUserRound size={20} /></button>
+          <button className="icon-btn" type="button" onClick={() => setModal('account')} aria-label="Account"><CircleUserRound size={20} /></button>
         </div>
         <div className="topbar-actions">
-          <a className="icon-btn" href="#cauta" aria-label="Caută"><Search size={20} /></a>
-          <button className="icon-btn" onClick={() => setModal('push')} aria-label="Notificări"><Bell size={20} /></button>
-          <button className="primary add" disabled={!data} onClick={() => onAdd(addOptions)}><Plus size={19} /> Adaugă</button>
+          <a className="icon-btn" href="#cauta" aria-label="Search"><Search size={20} /></a>
+          <button className="icon-btn" onClick={() => setModal('push')} aria-label="Notifications"><Bell size={20} /></button>
+          <button className="primary add" disabled={!data} onClick={() => onAdd(addOptions)}><Plus size={19} /> Add</button>
         </div>
       </header>
       <main className="main" ref={mainRef} tabIndex={-1}>
-        {error && <div className="feedback error" role="alert">{error} <button className="text-button" onClick={refresh}>Reîncearcă</button></div>}
+        {error && <div className="feedback error" role="alert">{error} <button className="text-button" onClick={refresh}>Retry</button></div>}
         <p className="sr-only" role="status">{notice}</p>
-        {!data && !error && <p role="status">Se încarcă organizatorul…</p>}
+        {!data && !error && <p role="status">Loading your organizer…</p>}
         {props && <>
           {page === 'domenii' ? <Domains {...props} selected={selected} newDomain={() => setModal('domain')} />
             : page === 'calendar' ? <Calendar {...props} selected={selected} />
             : page === 'inbox' ? <Collection title="Inbox" entries={data.entries.filter((item) => item.kind === 'inbox')} onToggle={onToggle} />
-            : page === 'de-vazut' ? <Collection title="De văzut" entries={data.entries.filter((item) => item.kind === 'watch')} onToggle={onToggle} />
-            : page === 'cauta' ? <Collection title="Caută" entries={data.entries} onToggle={onToggle} query={query} onQuery={setQuery} />
+            : page === 'de-vazut' ? <Collection title="Watchlist" entries={data.entries.filter((item) => item.kind === 'watch')} onToggle={onToggle} />
+            : page === 'cauta' ? <Collection title="Search" entries={data.entries} onToggle={onToggle} query={query} onQuery={setQuery} />
             : page === 'intrare' ? <EntryDetail entry={entry} data={data} onEdit={() => entry && onAdd({ entry })} />
             : <Today {...props} />}
         </>}
@@ -291,14 +291,14 @@ function App() {
     </div>
     {modal === 'push' && <PushPanel close={close} />}
     {modal === 'account' && <AccountPanel close={close} />}
-    {modal === 'domain' && <Dialog title="Domeniu nou" close={close}>
+    {modal === 'domain' && <Dialog title="New area" close={close}>
       <DomainForm onSave={async (name) => {
         const created = await addDomain(name);
-        setNotice(`Domeniu adăugat: ${name}`);
+        setNotice(`Area added: ${name}`);
         close(); location.hash = `domenii/${created.id}`; await refresh();
       }} />
     </Dialog>}
-    {modal && typeof modal === 'object' && data && <Dialog title={modal.entry ? 'Editează intrarea' : 'Adaugă o intrare'} close={close}>
+    {modal && typeof modal === 'object' && data && <Dialog title={modal.entry ? 'Edit entry' : 'Add entry'} close={close}>
       <EntryForm options={modal} domains={data.domains} onSave={async (draft) => {
         const saved = await save(draft);
         setData((current) => current && {
@@ -307,7 +307,7 @@ function App() {
             ? current.entries.map((item) => item.id === saved.id ? saved : item)
             : [saved, ...current.entries],
         });
-        setNotice(`Salvat: ${saved.title}`);
+        setNotice(`Saved: ${entryTitle(saved)}`);
         close();
         openEntry(saved.id);
         await refresh();

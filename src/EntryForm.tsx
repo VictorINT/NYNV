@@ -1,5 +1,5 @@
 import { useRef, useState, type FormEvent } from 'react';
-import { asInput, kinds, localStart, today, type Domain, type Draft, type Entry, type Kind } from './model';
+import { asInput, domainLabel, entryNotes, entryTitle, kinds, localStart, today, type Domain, type Draft, type Entry, type Kind } from './model';
 
 export type FormOptions = { entry?: Entry; kind?: Kind; domain?: string; day?: string };
 
@@ -7,6 +7,8 @@ export function EntryForm({ options, domains, onSave }: {
   options: FormOptions; domains: Domain[]; onSave: (draft: Draft) => Promise<void>;
 }) {
   const { entry } = options;
+  const initialTitle = entry ? entryTitle(entry) : undefined;
+  const initialNotes = entry ? entryNotes(entry) : null;
   const [kind, setKind] = useState<Kind>(options.kind ?? entry?.kind ?? 'task');
   const [reminder, setReminder] = useState(entry?.kind !== 'event' || entry.reminder_minutes !== null);
   const [error, setError] = useState('');
@@ -19,9 +21,11 @@ export function EntryForm({ options, domains, onSave }: {
     const form = new FormData(event.currentTarget);
     const text = (name: string) => String(form.get(name) ?? '').trim();
     const title = text('title');
-    if (!title) return setError('Scrie un titlu.');
+    if (!title) return setError('Enter a title.');
+    const notes = text('notes') || null;
     const draft: Omit<Draft, 'request_id'> = {
-      id: entry?.id, kind, title, notes: text('notes') || null, domain_id: text('domain') || null,
+      id: entry?.id, kind, title: entry && title === initialTitle ? entry.title : title,
+      notes: entry && notes === initialNotes ? entry.notes : notes, domain_id: text('domain') || null,
     };
     if (kind === 'task' || kind === 'checkin') draft.day = text('day') || null;
     if (kind === 'checkin') draft.value = text('value') ? Number(text('value')) : null;
@@ -32,7 +36,7 @@ export function EntryForm({ options, domains, onSave }: {
         const input = text('start');
         draft.starts_at = entry?.starts_at && asInput(entry.starts_at) === input ? entry.starts_at : localStart(input);
       } catch {
-        return setError('Ora este inexistentă sau ambiguă în București. Alege altă oră.');
+        return setError('This time is invalid or ambiguous in Bucharest. Choose another time.');
       }
       draft.reminder_minutes = reminder ? Number(text('minutes')) : null;
     }
@@ -50,39 +54,39 @@ export function EntryForm({ options, domains, onSave }: {
 
   return <form className="form" onSubmit={submit}>
     <fieldset disabled={busy}>
-      <div className="field"><label htmlFor="entry-kind">Tip</label>
+      <div className="field"><label htmlFor="entry-kind">Type</label>
         <select id="entry-kind" value={kind} onChange={(event) => setKind(event.target.value as Kind)} disabled={!!entry?.tracking_key || !!entry?.goal_key}>
           {Object.entries(kinds).map(([value, name]) => <option value={value} key={value}>{name}</option>)}
         </select>
       </div>
-      <label>Titlu<input data-initial-focus name="title" defaultValue={entry?.title} maxLength={200} required /></label>
-      {kind !== 'inbox' && <div className="field"><label htmlFor="entry-domain">Domeniu</label>
+      <label>Title<input data-initial-focus name="title" defaultValue={initialTitle} maxLength={200} required /></label>
+      {kind !== 'inbox' && <div className="field"><label htmlFor="entry-domain">Area</label>
         <select id="entry-domain" name="domain" defaultValue={options.domain ?? entry?.domain_id ?? ''}
           required={kind === 'resolution' || kind === 'checkin'}>
-          <option value="">Alege un domeniu</option>
-          {domains.map((domain) => <option value={domain.id} key={domain.id}>{domain.name}</option>)}
+          <option value="">Select an area</option>
+          {domains.map((domain) => <option value={domain.id} key={domain.id}>{domainLabel(domain)}</option>)}
         </select>
       </div>}
-      {kind === 'task' && <label>Termen<input name="day" type="date" defaultValue={entry?.day ?? options.day} /></label>}
+      {kind === 'task' && <label>Due date<input name="day" type="date" defaultValue={entry?.day ?? options.day} /></label>}
       {kind === 'event' && <>
-        <label>Data și ora de start (București)<input name="start" type="datetime-local" required
+        <label>Start date and time (Bucharest)<input name="start" type="datetime-local" required
           defaultValue={entry?.starts_at ? asInput(entry.starts_at) : options.day ? options.day + 'T18:00' : ''} /></label>
-        <label className="inline-field"><input type="checkbox" checked={reminder} onChange={(event) => setReminder(event.target.checked)} /> Reminder activ</label>
-        {reminder && <label>Minute înainte de start
+        <label className="inline-field"><input type="checkbox" checked={reminder} onChange={(event) => setReminder(event.target.checked)} /> Enable reminder</label>
+        {reminder && <label>Minutes before start
           <input name="minutes" type="number" min="0" max="10080" defaultValue={entry?.reminder_minutes ?? 30} required />
         </label>}
       </>}
       {kind === 'checkin' && <div className="field-pair">
-        <label>Data<input name="day" type="date" required defaultValue={entry?.day ?? today().toString()} /></label>
-        <label>Valoare<input name="value" type="number" step="any" min="-1000000" max="1000000" defaultValue={entry?.value ?? ''} /></label>
+        <label>Date<input name="day" type="date" required defaultValue={entry?.day ?? today().toString()} /></label>
+        <label>Value<input name="value" type="number" step="any" min="-1000000" max="1000000" defaultValue={entry?.value ?? ''} /></label>
       </div>}
-      {(kind === 'event' || kind === 'watch') && <label>Sursă
+      {(kind === 'event' || kind === 'watch') && <label>Source URL
         <input name="source" type="url" pattern="https://.+" maxLength={2000} defaultValue={entry?.source_url ?? ''} required={!!entry?.tracking_key} />
       </label>}
-      {kind === 'inbox' && !entry?.original_text && <label>Text original<textarea name="original" required maxLength={8000} /></label>}
-      <label>Notițe<textarea name="notes" maxLength={8000} defaultValue={entry?.notes ?? ''} rows={3} /></label>
+      {kind === 'inbox' && !entry?.original_text && <label>Original text<textarea name="original" required maxLength={8000} /></label>}
+      <label>Notes<textarea name="notes" maxLength={8000} defaultValue={initialNotes ?? ''} rows={3} /></label>
     </fieldset>
     {error && <p className="feedback error" role="alert">{error}</p>}
-    <button className="primary" type="submit" disabled={busy}>{busy ? 'Se salvează…' : 'Salvează'}</button>
+    <button className="primary" type="submit" disabled={busy}>{busy ? 'Saving…' : 'Save'}</button>
   </form>;
 }

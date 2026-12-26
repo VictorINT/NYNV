@@ -1,9 +1,10 @@
 import { Temporal } from '@js-temporal/polyfill';
 
+export const locale = 'en-GB';
 export const zone = 'Europe/Bucharest';
 export const kinds = {
-  task: 'Task', event: 'Eveniment', resolution: 'Rezoluție', checkin: 'Check-in',
-  watch: 'De văzut', inbox: 'Inbox',
+  task: 'Task', event: 'Event', resolution: 'Resolution', checkin: 'Check-in',
+  watch: 'Watchlist', inbox: 'Inbox',
 };
 export type Kind = keyof typeof kinds;
 export type Goal = 'gym' | 'nutrition';
@@ -17,6 +18,24 @@ export type Entry = {
 export type Snapshot = { domains: Domain[]; entries: Entry[] };
 export type Draft = Partial<Pick<Entry, 'id' | 'title' | 'kind' | 'notes' | 'original_text' | 'domain_id' |
   'day' | 'starts_at' | 'source_url' | 'reminder_minutes' | 'done' | 'value'>> & { request_id: string };
+
+export function domainLabel(domain: Domain) {
+  return domain.key === 'sport' && domain.name === 'Sport și sănătate' ? 'Sports & Health' : domain.name;
+}
+
+export function entryTitle(entry: Entry) {
+  if (entry.goal_key === 'gym' && entry.kind === 'resolution' && entry.title === 'Trei antrenamente la sală pe săptămână') {
+    return 'Three workouts a week';
+  }
+  if (entry.goal_key === 'gym' && entry.kind === 'checkin' && entry.title === 'Antrenament la sală') return 'Workout';
+  if (entry.goal_key === 'nutrition' && entry.title === 'Alimentație') return 'Nutrition';
+  return entry.title;
+}
+
+export function entryNotes(entry: Entry) {
+  return entry.goal_key === 'nutrition' && entry.kind === 'resolution' && entry.notes === 'Bifează zilele în care ești mulțumit de alimentație.'
+    ? 'Log the days you are happy with how you ate.' : entry.notes;
+}
 
 export const today = () => Temporal.Now.plainDateISO(zone);
 export const weekOf = (date: Temporal.PlainDate) => {
@@ -36,11 +55,11 @@ export function asInput(instant: string) {
 }
 
 export function dateLabel(date: string, options: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'long' }) {
-  return new Intl.DateTimeFormat('ro-RO', { ...options, timeZone: 'UTC' }).format(new Date(date + 'T12:00:00Z'));
+  return new Intl.DateTimeFormat(locale, { ...options, timeZone: 'UTC' }).format(new Date(date + 'T12:00:00Z'));
 }
 
 export function timeLabel(instant: string, options: Intl.DateTimeFormatOptions = { hour: '2-digit', minute: '2-digit' }) {
-  return new Intl.DateTimeFormat('ro-RO', { ...options, timeZone: zone }).format(new Date(instant));
+  return new Intl.DateTimeFormat(locale, { ...options, timeZone: zone }).format(new Date(instant));
 }
 
 export function orderScheduled(a: Entry, b: Entry) {
@@ -48,5 +67,5 @@ export function orderScheduled(a: Entry, b: Entry) {
 }
 
 export function searchText(input: string) {
-  return input.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLocaleLowerCase('ro-RO').trim();
+  return input.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase().trim();
 }
