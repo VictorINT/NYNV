@@ -31,6 +31,21 @@ async function call<T>(action: string, payload: object = {}): Promise<T> {
   return data;
 }
 
+export type StartupSummary = { id: string; title: string; summary: string; created_at: string; document_count: number };
+export type StartupIdea = Omit<StartupSummary, 'document_count'> & {
+  documents: { title: string; body?: string; url?: string }[];
+};
+
+async function readStartups<T>(action: 'list' | 'get', payload = {}) {
+  if (!client) throw new Error('Supabase connection is not configured.');
+  const { data, error } = await client.rpc('organizer_startups', { action, payload });
+  if (error) throw new Error('Could not load startup ideas.');
+  return data as T;
+}
+
+export const startupIdeas = () => readStartups<StartupSummary[]>('list');
+export const startupIdea = (id: string) => readStartups<StartupIdea | null>('get', { id });
+
 export const snapshot = () => call<Snapshot>('snapshot');
 export const addDomain = (name: string) => call<{ id: string }>('domain_add', { name });
 export const markGoal = (goal: Goal, updated: number) =>

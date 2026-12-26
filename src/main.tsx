@@ -6,6 +6,7 @@ import { addDomain, client, login, markGoal, pushSupported, save, setPush, snaps
 import { EntryForm, type FormOptions } from './EntryForm';
 import { Calendar, Collection, Domains, Today, calendarDate, navigation } from './views';
 import { HealthDashboard } from './HealthDashboard';
+import { StartupIdeas } from './StartupIdeas';
 import { dateLabel, domainLabel, entryNotes, entryTitle, kinds, locale, timeLabel, today, type Entry, type Goal, type Snapshot } from './model';
 import { entryReturn, openEntry } from './navigation';
 import './style.css';
@@ -266,8 +267,8 @@ function App() {
     <aside className="sidebar">
       <div className="brand"><span className="brand-mark">2027</span><span className="brand-name">Personal organizer</span></div>
       <nav className="nav" aria-label="Main navigation">
-        {navigation.map(({ path, name, icon: Icon }) => <div className="nav-item" key={path}>
-          <a href={`#${path}`} aria-current={page === path ? (path === 'domenii' ? 'location' : 'page') : undefined}><Icon size={18} aria-hidden="true" /><span>{name}</span></a>
+        {navigation.map(({ path, name, icon: Icon, ...item }) => <div className="nav-item" key={path}>
+          <a href={`#${path}`} aria-label={name} aria-current={page === path ? (path === 'domenii' ? 'location' : 'page') : undefined}><Icon size={18} aria-hidden="true" /><span>{'shortName' in item ? <><span className="nav-full">{name}</span><span className="nav-short" aria-hidden="true">{item.shortName}</span></> : name}</span></a>
           {path === 'domenii' && page === path && <div className="area-subnav" role="group" aria-label="Areas">
             {areaSections.map(({ path: section, label }) => <a key={section} href={`#domenii/${section}`}
               aria-current={section === (placeholderArea?.path ?? (healthArea ? 'health' : '')) ? 'page' : undefined}>{label}</a>)}
@@ -288,12 +289,13 @@ function App() {
       <main className="main" ref={mainRef} tabIndex={-1}>
         {error && <div className="feedback error page-error" role="alert"><CircleAlert size={18} aria-hidden="true" /><span>{error}</span><button className="secondary" onClick={refresh}>Retry</button></div>}
         <p className="sr-only" role="status">{notice}</p>
-        {!data && !error && <div className="loading-view" role="status">
+        {!data && !error && page !== 'startups' && <div className="loading-view" role="status">
           <span className="sr-only">Loading your organizer…</span>
           <div className="loading-heading" aria-hidden="true" />
           <div className="loading-body" aria-hidden="true"><i /><i /><i /></div>
         </div>}
-        {props && <>
+        {page === 'startups' && <StartupIdeas key={selected} id={selected} documentIndex={route[2]} />}
+        {props && page !== 'startups' && <>
           {page === 'domenii' ? placeholderArea ? <>
             <header className="view-heading"><h1>{placeholderArea.label}</h1></header>
             <section className="panel"><p className="empty">This area is empty for now.</p></section>

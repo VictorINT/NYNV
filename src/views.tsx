@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { Temporal } from '@js-temporal/polyfill';
 import {
   Activity, ArrowLeft, ArrowRight, Bell, CalendarDays, Check, Circle, Clapperboard,
-  Dumbbell, Flag, Inbox, Layers3, Leaf, Minus, Plus, Search, Sun,
+  Dumbbell, Flag, Inbox, Layers3, Leaf, Lightbulb, Minus, Plus, Search, Sun,
 } from 'lucide-react';
 import { dateLabel, dateOf, domainLabel, entryNotes, entryTitle, kinds, locale, orderScheduled, searchText, timeLabel, weekOf, type Entry, type Goal, type Snapshot } from './model';
 import type { FormOptions } from './EntryForm';
@@ -12,6 +12,7 @@ export const navigation = [
   { path: 'azi', name: 'Today', icon: Sun }, { path: 'domenii', name: 'Areas', icon: Layers3 },
   { path: 'calendar', name: 'Calendar', icon: CalendarDays }, { path: 'inbox', name: 'Inbox', icon: Inbox },
   { path: 'de-vazut', name: 'Watchlist', icon: Clapperboard },
+  { path: 'startups', name: 'Startup Ideas', shortName: 'Ideas', icon: Lightbulb },
 ] as const;
 
 const icons = { task: Circle, event: CalendarDays, resolution: Flag, checkin: Activity, watch: Clapperboard, inbox: Inbox };

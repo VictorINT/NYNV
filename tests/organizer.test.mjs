@@ -39,7 +39,7 @@ before(async () => {
       select current_setting('request.jwt.claim.role', true)
     $$;
   `);
-  for (const migration of ['20261225193900_organizer.sql', '20261225193914_reminders.sql', '20261226162414_organizer_google_health.sql']) {
+  for (const migration of ['20261225193900_organizer.sql', '20261225193914_reminders.sql', '20261226162414_organizer_google_health.sql', '20261226165838_organizer_startup_ideas.sql']) {
     await db.exec(await readFile(new URL(`../supabase/migrations/${migration}`, import.meta.url), 'utf8'));
   }
   await db.query("insert into auth.users values ($1,'owner@example.test',now()),($2,'other@example.test',now())", [owner, other]);
@@ -206,12 +206,17 @@ test('Site MCP rejects other accounts and returns the persisted event link to th
       method: 'POST', headers, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
     }), env)).json();
   };
-  assert.equal((await post(null, 'tools/list')).result.tools.length, 5);
+  const names = (await post(null, 'tools/list')).result.tools.map(({ name }) => name);
+  assert.ok(names.includes('salveaza_idee_startup'));
   assert.equal((await post('other@example.test', 'tools/call', { name: 'lista_domenii' })).result.isError, true);
   context.mock.method(globalThis, 'fetch', async (url, init) => {
     assert.equal(url.href, env.ORGANIZER_BACKEND_URL + '/functions/v1/chat');
     assert.equal(init.headers.Authorization, 'Bearer ' + env.ORGANIZER_CHAT_TOKEN);
     const { action, payload } = JSON.parse(init.body);
+    if (action.startsWith('startup_')) {
+      const result = await db.query('select organizer_startups($1,$2) as data', [action.slice(8), payload]);
+      return Response.json(result.rows[0]);
+    }
     return Response.json({ data: await organizer(action, payload) });
   });
   const match = {
@@ -221,4 +226,42 @@ test('Site MCP rejects other accounts and returns the persisted event link to th
   const result = await post(env.OWNER_CHAT_EMAIL, 'tools/call', { name: 'actualizeaza_meci', arguments: match });
   assert.equal(result.result.isError, false);
   assert.equal(JSON.parse(result.result.content[0].text)[0].entry.url, env.ORGANIZER_APP_URL + '#intrare/' + tracked.id);
+  const idea = { request_id: randomUUID(), title: 'From chat', summary: 'Pitch from a conversation.',
+    documents: [{ title: 'Brief', body: 'Full brief from chat.' }] };
+  const call = async (name, args) => {
+    const { result } = await post(env.OWNER_CHAT_EMAIL, 'tools/call', { name, arguments: args });
+    assert.equal(result.isError, false);
+    return JSON.parse(result.content[0].text);
+  };
+  const saved = await call('salveaza_idee_startup', idea);
+  assert.equal(saved.url, env.ORGANIZER_APP_URL + '#startups/' + idea.request_id);
+  assert.equal((await call('lista_idei_startup'))[0].id, saved.id);
+  assert.deepEqual((await call('deschide_idee_startup', { id: saved.id })).documents, idea.documents);
+});
+
+test('startup documents are private, validated, and saved with idempotent links', async () => {
+  const startups = async (action, payload = {}) =>
+    (await db.query('select organizer_startups($1,$2) as data', [action, payload])).rows[0].data;
+  const args = { request_id: randomUUID(), title: 'Demo idea', summary: 'A short pitch.', documents: [
+    { title: 'Brief', body: 'Problem\n\nProposed solution.' },
+    { title: 'Research', url: 'https://example.test/research' },
+  ] };
+  await role('anon');
+  await assert.rejects(startups('list'), { code: '42501' });
+  await role('authenticated', other);
+  await assert.rejects(startups('get', { id: args.request_id }), { code: '42501' });
+  await role('service_role');
+  await assert.rejects(startups('save', { ...args, documents: [{ title: 'Broken', url: 'javascript:alert(1)' }] }),
+    /Each document/);
+  const saved = await startups('save', args);
+  assert.deepEqual(await startups('save', args), saved);
+  await assert.rejects(startups('save', { ...args, title: 'Different idea' }), /different content/);
+  await role('authenticated', owner);
+  await assert.rejects(db.exec('select * from organizer_private.startup_ideas'), { code: '42501' });
+  const record = (await startups('list')).find((record) => record.id === saved.id);
+  assert.equal(record.id, saved.id);
+  assert.equal(record.document_count, 2);
+  assert.equal('documents' in record, false);
+  assert.deepEqual((await startups('get', { id: saved.id })).documents, args.documents);
+  assert.equal(await startups('get', { id: 'invalid' }), null);
 });

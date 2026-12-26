@@ -80,3 +80,7 @@ Dot folosește permisiunile asociate pluginului. Salvează manual din conversaț
 3. Pe iPhone, instalează aplicația pe ecranul principal din Safari, apoi apasă **Notificări → Activează notificările**. Confirmă că un reminder se vede în calendar și fără push pe un al doilea dispozitiv. [Web Push pe iPhone](https://webkit.org/blog/13878/)
 4. Folosește un eveniment fictiv cu o oră de start la mai mult de 30 de minute în viitor și o sursă de probă declarată. Într-o sarcină Dot în fundal, cere salvarea intrării prin plugin și verifică linkul returnat. Cere o reprogramare cu aceeași cheie stabilă, înainte de reminderul inițial. Confirmă că în calendar există o singură intrare și că dispozitivul primește reminderul actualizat cu aplicația închisă. Dacă scrierea este blocată, verificarea Dot rămâne neconfirmată și poți reface capturarea din conversație.
 5. Supabase Free poate pune proiectul pe pauză după o săptămână de inactivitate. Cât timp este în pauză, salvările și reminderele sunt indisponibile. [Condițiile Supabase Free](https://supabase.com/pricing)
+
+### Idei de startup
+
+În ChatGPT, activează pluginul organizatorului și spune „Salvează ideea asta la Startup Ideas, cu documentele pe care le-am pregătit”. Pluginul poate salva textul integral al documentelor sau linkuri HTTPS către fișiere existente. Deschide linkul pe care îl returnează sau intră în **Startup Ideas** din meniul site-ului.

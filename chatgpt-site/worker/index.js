@@ -14,6 +14,12 @@ const entry = object({
 const readOnly = { readOnlyHint: true, openWorldHint: false };
 const writes = { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false };
 
+const startupDocument = object({
+  title: text(200),
+  body: { ...text(16000), description: 'Textul complet al documentului, cu titluri de secțiuni și paragrafe separate prin linii goale.' },
+  url: { ...source, description: 'Link HTTPS către un document existent, când este disponibil.' },
+}, ['title']);
+
 export const tools = [
   {
     name: 'lista_domenii', title: 'Listează domeniile',
@@ -38,6 +44,25 @@ export const tools = [
     annotations: writes,
   },
   {
+    name: 'salveaza_idee_startup', title: 'Salvează o idee de startup',
+    description: 'Salvează o idee discutată cu utilizatorul când acesta acceptă ideea pentru organizator sau cere s-o salvezi. Include un rezumat al ideii și documentele discutate, fiecare cu textul complet, un link HTTPS real sau ambele. Pentru materiale generate în conversație, transmite conținutul complet în body. Nu inventa linkuri. Refolosește request_id numai la reîncercarea exactă a aceleiași salvări. Confirmă doar după succes și transmite linkul.',
+    inputSchema: object({
+      request_id: uuid, title: text(200), summary: text(2000),
+      documents: { type: 'array', maxItems: 10, items: startupDocument },
+    }, ['request_id', 'title', 'summary', 'documents']),
+    annotations: writes,
+  },
+  {
+    name: 'lista_idei_startup', title: 'Listează ideile de startup',
+    description: 'Listează ideile de startup din organizator, cu rezumate, numărul de documente și linkuri.',
+    inputSchema: object(), annotations: readOnly,
+  },
+  {
+    name: 'deschide_idee_startup', title: 'Citește o idee de startup',
+    description: 'Citește ideea salvată și documentele ei după ID. Folosește lista ideilor ca să găsești ID-ul.',
+    inputSchema: object({ id: uuid }, ['id']), annotations: readOnly,
+  },
+  {
     name: 'actualizeaza_meci', title: 'Înregistrează sau actualizează o programare',
     description: 'Pentru o programare sportivă confirmată, cu sursă verificabilă. Refolosește aceeași cheie tracking_key pentru același meci sau turneu, inclusiv la reprogramare. Cheia se bazează pe un identificator stabil sau pe competiție și participanți, fără dată, oră sau URL de anunț. Folosește un request_id nou când se schimbă datele și același UUID la reîncercarea aceluiași conținut. Confirmă salvarea doar după succes și transmite linkul. Dacă scrierea cere aprobare, spune că salvarea este în așteptare.',
     inputSchema: object({ request_id: uuid, tracking_key: key, title: text(200), starts_at: dateTime, source_url: source },
@@ -49,9 +74,9 @@ export const tools = [
 const protocolVersion = '2026-07-28';
 const zone = 'Europe/Bucharest';
 
-function withLink(entry, base) {
+function withLink(entry, base, path = 'intrare') {
   const url = new URL(base);
-  url.hash = `intrare/${entry.id}`;
+  url.hash = `${path}/${entry.id}`;
   return { ...entry, url: url.href };
 }
 
@@ -121,6 +146,12 @@ async function runTool(params, env) {
       )) };
       break;
     }
+    case 'salveaza_idee_startup':
+      action = 'startup_save';
+      payload = { request_id: args.request_id, title: args.title, summary: args.summary, documents: args.documents };
+      break;
+    case 'lista_idei_startup': action = 'startup_list'; break;
+    case 'deschide_idee_startup': action = 'startup_get'; payload = { id: args.id }; break;
     case 'actualizeaza_meci':
       action = 'save';
       if (typeof args.tracking_key !== 'string' || !new RegExp(key.pattern).test(args.tracking_key) ||
@@ -143,6 +174,9 @@ async function runTool(params, env) {
   if (!response.ok) return toolResponse(result.error ?? 'Organizatorul nu a răspuns.', true);
   const base = env.ORGANIZER_APP_URL;
   const data = result.data;
+  if (action === 'startup_list') return toolResponse(data.map((idea) => withLink(idea, base, 'startups')));
+  if (action === 'startup_save' || action === 'startup_get') return data
+    ? toolResponse(withLink(data, base, 'startups')) : toolResponse('Ideea nu există.', true);
   if (action === 'domains') return toolResponse({
     domains: data, timezone: zone,
     date: new Intl.DateTimeFormat('sv-SE', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date()),

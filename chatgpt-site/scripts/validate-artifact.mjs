@@ -8,4 +8,8 @@ const response = await worker.fetch(new Request('https://example.test/mcp', {
   method: 'POST', body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }),
 }), {});
 assert.equal(response.status, 200);
-assert.equal((await response.json()).result.tools.length, 5);
+const names = (await response.json()).result.tools.map(({ name }) => name);
+assert.deepEqual(names, [
+  'lista_domenii', 'cauta_intrari', 'deschide_intrare', 'salveaza_intrari',
+  'salveaza_idee_startup', 'lista_idei_startup', 'deschide_idee_startup', 'actualizeaza_meci',
+]);
