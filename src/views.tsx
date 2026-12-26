@@ -109,7 +109,8 @@ export function Today({ data, date, onToggle, onGoal }: ViewProps) {
   const openTasks = tasks.filter((entry) => !entry.done).length;
   return <>
     <header className="today-heading">
-      <div><h1>Today</h1><p className="date-line">{dateLabel(dateKey, { weekday: 'long', day: 'numeric', month: 'long' })}</p></div>
+      <div className="ambient-art" aria-hidden="true" />
+      <div className="today-title"><h1>Today</h1><p className="date-line">{dateLabel(dateKey, { weekday: 'long', day: 'numeric', month: 'long' })}</p></div>
       <nav className="weekstrip" aria-label="Current week">
         {week.map((day) => <a key={day.toString()} href={`#calendar/${day}`}
           aria-label={dateLabel(day.toString(), { weekday: 'long', day: 'numeric', month: 'long' })}
@@ -127,22 +128,20 @@ export function Today({ data, date, onToggle, onGoal }: ViewProps) {
         </div>
         <EntryList entries={tasks} onToggle={onToggle} empty="No tasks due today." today={dateKey} />
       </section>
-      <div className="today-side">
-        <section className="panel today-panel" aria-labelledby="today-upcoming">
-          <div className="today-panel-head">
-            <span className="section-icon"><CalendarDays size={20} aria-hidden="true" /></span>
-            <h2 id="today-upcoming">Upcoming</h2>
-          </div>
-          <EntryList entries={upcoming} onToggle={onToggle} empty="No upcoming events." />
-        </section>
-        <section className="weekly today-weekly" aria-labelledby="today-progress">
-          <div className="section-head"><h2 id="today-progress">Weekly progress</h2>
-            <span className="week-range">{dateLabel(week[0].toString(), { day: 'numeric', month: 'short' })} – {dateLabel(week[6].toString(), { day: 'numeric', month: 'short' })}</span>
-          </div>
-          <Progress data={data} date={date} onGoal={onGoal} />
-        </section>
-      </div>
+      <section className="panel today-panel" aria-labelledby="today-upcoming">
+        <div className="today-panel-head">
+          <span className="section-icon"><CalendarDays size={20} aria-hidden="true" /></span>
+          <h2 id="today-upcoming">Upcoming</h2>
+        </div>
+        <EntryList entries={upcoming} onToggle={onToggle} empty="No upcoming events." />
+      </section>
     </div>
+    <section className="weekly" aria-labelledby="today-progress">
+      <div className="section-head"><h2 id="today-progress">Weekly progress</h2>
+        <span className="week-range">{dateLabel(week[0].toString(), { day: 'numeric', month: 'short' })} – {dateLabel(week[6].toString(), { day: 'numeric', month: 'short' })}</span>
+      </div>
+      <Progress data={data} date={date} onGoal={onGoal} />
+    </section>
   </>;
 }
 
