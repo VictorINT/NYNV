@@ -3,9 +3,10 @@ import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { after, before, test } from 'node:test';
 import { PGlite } from '@electric-sql/pglite';
+import { pgcrypto } from '@electric-sql/pglite/contrib/pgcrypto';
 import worker from '../chatgpt-site/worker/index.js';
 
-const db = new PGlite();
+const db = new PGlite({ extensions: { pgcrypto } });
 const owner = randomUUID();
 const other = randomUUID();
 let sport;
@@ -35,11 +36,14 @@ before(async () => {
     create function auth.uid() returns uuid language sql stable as $$
       select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid
     $$;
+    create function auth.jwt() returns jsonb language sql stable as $$
+      select jsonb_build_object('session_id', current_setting('request.jwt.claim.session_id', true))
+    $$;
     create function auth.role() returns text language sql stable as $$
       select current_setting('request.jwt.claim.role', true)
     $$;
   `);
-  for (const migration of ['20261225193900_organizer.sql', '20261225193914_reminders.sql', '20261226162414_organizer_google_health.sql', '20261226165838_organizer_startup_ideas.sql', '20261227210834_organizer_recovery.sql']) {
+  for (const migration of ['20261225193900_organizer.sql', '20261225193914_reminders.sql', '20261226162414_organizer_google_health.sql', '20261226165838_organizer_startup_ideas.sql', '20261227210834_organizer_recovery.sql', '20261227211349_organizer_recovery_lock.sql']) {
     await db.exec(await readFile(new URL(`../supabase/migrations/${migration}`, import.meta.url), 'utf8'));
   }
   await db.query("insert into auth.users values ($1,'owner@example.test',now()),($2,'other@example.test',now())", [owner, other]);
@@ -268,8 +272,9 @@ test('startup documents are private, validated, and saved with idempotent links'
 
 
 test('Recovery check-ins are private, editable and separate from organizer entries', async () => {
+  let token;
   const recover = async (action, payload = {}) =>
-    (await db.query('select organizer_recovery($1,$2) as data', [action, payload])).rows[0].data;
+    (await db.query('select organizer_recovery($1,$2) as data', [action, { token, ...payload }])).rows[0].data;
   await db.exec('reset role');
   const { rows: [{ day, future, prior, outside }] } = await db.query(`
     select today::text as day, (today+1)::text as future, (today-1)::text as prior, (today-7)::text as outside
@@ -283,6 +288,16 @@ test('Recovery check-ins are private, editable and separate from organizer entri
   await role('authenticated', owner);
   await assert.rejects(db.exec('select * from organizer_private.recovery_habits'), { code: '42501' });
   await assert.rejects(db.exec('select * from organizer_private.recovery_checkins'), { code: '42501' });
+  await db.exec("select set_config('request.jwt.claim.session_id', 'session-one', false)");
+  assert.deepEqual(await recover('status'), { configured: false });
+  await assert.rejects(recover('list', { day }), { code: '42501' });
+  assert.equal((await recover('setup', { password: 'short' })).status, 'weak');
+  const password = 'Fixture-password-123';
+  const unlock = await recover('setup', { password });
+  assert.equal(unlock.status, 'unlocked');
+  token = unlock.token;
+  assert.match(token, /^[a-f0-9]{64}$/);
+  assert.deepEqual(await recover('status'), { configured: true });
   assert.deepEqual(await recover('list', { day }), []);
   const id = randomUUID();
   const added = { id, name: 'Fictitious habit'};
@@ -300,4 +315,26 @@ test('Recovery check-ins are private, editable and separate from organizer entri
   await recover('checkin', { id, day: prior, gave_in: null });
   assert.deepEqual(await recover('list', { day }), [{ ...added, days: { [day]: true } }]);
   assert.equal((await organizer('search', { query: added.name })).length, 0);
+  await db.exec("select set_config('request.jwt.claim.session_id', 'session-two', false)");
+  await assert.rejects(recover('list', { day }), { code: '42501' });
+  await db.exec("select set_config('request.jwt.claim.session_id', 'session-one', false)");
+  assert.equal(await recover('lock'), true);
+  await assert.rejects(recover('list', { day }), { code: '42501' });
+  assert.equal((await recover('setup', { password: 'another password' })).status, 'configured');
+  for (let attempt = 1; attempt <= 5; attempt++) {
+    assert.equal((await recover('unlock', { password: 'wrong-password' })).status, attempt < 5 ? 'invalid' : 'rate_limited');
+  }
+  assert.equal((await recover('unlock', { password })).status, 'rate_limited');
+  await db.exec('reset role');
+  await db.exec("update organizer_private.recovery_locks set retry_after = now() - interval '1 minute'");
+  await role('authenticated', owner);
+  const reopened = await recover('unlock', { password });
+  assert.equal(reopened.status, 'unlocked');
+  assert.notEqual(reopened.token, token);
+  token = reopened.token;
+  assert.equal((await recover('list', { day })).length, 1);
+  await db.exec('reset role');
+  await db.exec("update organizer_private.recovery_unlocks set expires_at = now() - interval '1 minute'");
+  await role('authenticated', owner);
+  await assert.rejects(recover('list', { day }), { code: '42501' });
 });

@@ -83,6 +83,10 @@ h3 { font-size: .9375rem; font-weight: 650; }
 .overdue-panel { border-color: var(--accent-line); }
 .overdue-panel h2, .overdue-panel .open-count { color: var(--overdue); }
 .recovery-content { max-width: 760px; display: grid; gap: 14px; }
+.recovery-lock { width: min(100%, 430px); }
+.recovery-lock .section-head { margin-bottom: 15px; }
+.recovery-lock .section-head svg { color: var(--muted); }
+.recovery-lock .feedback { margin: 12px 0 0; }
 .recovery-day, .recovery-actions { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; }
 .recovery-day label { display: grid; gap: 4px; color: var(--muted); font-size: .9rem; }
 .recovery-day input { min-height: 44px; padding: 6px 9px; border: 1px solid var(--control); border-radius: 8px; background: var(--rail); color: var(--text); }

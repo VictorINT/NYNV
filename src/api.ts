@@ -141,15 +141,24 @@ export async function setPush(enabled: boolean, prepared?: ServiceWorkerRegistra
 
 export type RecoveryHabit = { id: string; name: string; days: Partial<Record<string, boolean>> };
 
-async function recovery<T>(action: 'list' | 'add' | 'checkin', payload: object) {
+export class RecoveryLocked extends Error {}
+
+async function recovery<T>(action: string, payload: object = {}) {
   if (!client) throw new Error('Supabase connection is not configured.');
   const { data, error } = await client.rpc('organizer_recovery', { action, payload });
+  if (error?.code === '42501') throw new RecoveryLocked('Recovery is locked.');
   if (error?.code === '23505') throw new Error('You already track a habit with that name.');
-  if (error) throw new Error(action === 'list' ? 'Could not load check-ins.' : 'Could not save your change. Try again.');
+  if (error) throw new Error(action === 'list' ? 'Could not load check-ins.' : 'Could not complete the request. Try again.');
   return data as T;
 }
 
-export const recoveryHabits = (day: string) => recovery<RecoveryHabit[]>('list', { day });
-export const addRecoveryHabit = (id: string, name: string) => recovery<RecoveryHabit>('add', { id, name });
-export const saveRecoveryCheckIn = (id: string, day: string, gaveIn: boolean | null) =>
-  recovery<boolean>('checkin', { id, day, gave_in: gaveIn });
+type UnlockResult = { status: 'unlocked'; token: string } |
+  { status: 'configured' | 'setup' | 'invalid' | 'rate_limited' | 'weak' };
+
+export const recoveryStatus = () => recovery<{ configured: boolean }>('status');
+export const unlockRecovery = (password: string, setup: boolean) => recovery<UnlockResult>(setup ? 'setup' : 'unlock', { password });
+export const lockRecovery = (token: string) => recovery<boolean>('lock', { token });
+export const recoveryHabits = (token: string, day: string) => recovery<RecoveryHabit[]>('list', { token, day });
+export const addRecoveryHabit = (token: string, id: string, name: string) => recovery<RecoveryHabit>('add', { token, id, name });
+export const saveRecoveryCheckIn = (token: string, id: string, day: string, gaveIn: boolean | null) =>
+  recovery<boolean>('checkin', { token, id, day, gave_in: gaveIn });
