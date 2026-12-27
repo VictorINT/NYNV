@@ -7,6 +7,7 @@ import { EntryForm, type FormOptions } from './EntryForm';
 import { Calendar, Collection, Domains, Today, calendarDate, navigation } from './views';
 import { HealthDashboard } from './HealthDashboard';
 import { Watchlist } from './Watchlist';
+import { Recovery } from './Recovery';
 import { calendarEventHref, dateLabel, domainLabel, entryNotes, entryTitle, kinds, locale, sportLabels, sportOf, timeLabel, today, type Entry, type Goal, type Snapshot } from './model';
 import { entryReturn, openEntry } from './navigation';
 import './style.css';
@@ -16,6 +17,7 @@ const StartupIdeas = lazy(() => import('./StartupIdeas').then(({ StartupIdeas })
 const readRoute = () => window.location.hash.slice(1).split('/');
 const areaSections = [
   { path: 'health', label: 'Health' }, { path: 'work', label: 'Work' }, { path: 'education', label: 'Education' },
+  { path: 'recovery', label: 'Recovery' },
 ] as const;
 const dateTime = (instant: string) => timeLabel(instant, { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
 const authError = () => new URLSearchParams(location.search).has('error') || new URLSearchParams(location.hash.slice(1)).has('error');
@@ -320,10 +322,11 @@ function App() {
   const selected = route[1] || '';
   const onAdd = (options?: FormOptions) => setModal(options ?? {});
   const areaSection = areaSections.find(({ path }) => path === selected);
-  const placeholderArea = areaSection && areaSection.path !== 'health' ? areaSection : undefined;
+  const recoveryArea = page === 'domenii' && areaSection?.path === 'recovery';
+  const placeholderArea = areaSection && (areaSection.path === 'work' || areaSection.path === 'education') ? areaSection : undefined;
   const domain = data?.domains.find(({ id }) => id === selected)
     ?? data?.domains.find(({ key }) => key === 'sport') ?? data?.domains[0];
-  const healthArea = page === 'domenii' && !placeholderArea && (domain?.key === 'sport' || !domain);
+  const healthArea = page === 'domenii' && !placeholderArea && !recoveryArea && (domain?.key === 'sport' || !domain);
   const addOptions: FormOptions = page === 'azi' ? { kind: 'task', day: date.toString() }
     : page === 'calendar' ? { kind: 'event', day: calendarDate(selected, date).toString() }
     : page === 'inbox' ? { kind: 'inbox' }
@@ -342,7 +345,7 @@ function App() {
         <nav className="nav" aria-label="Main navigation">
           {navigation.map(({ path, name, icon: Icon, ...item }) => path === 'domenii'
             ? <AreasMenu key={path} current={page === path}
-              selected={page === path ? (placeholderArea?.path ?? (healthArea ? 'health' : '')) : ''} />
+              selected={page === path ? (areaSection?.path ?? (healthArea ? 'health' : '')) : ''} />
             : <a className="nav-control" key={path} href={`#${path}`} aria-label={name}
               aria-current={page === path ? 'page' : undefined}>
               <Icon className="nav-icon" size={20} aria-hidden="true" />
@@ -353,7 +356,7 @@ function App() {
           <a className="search-link icon-btn" href="#cauta" aria-label="Search"><Search size={19} /></a>
           <button className="icon-btn" onClick={() => setModal('push')} aria-label="Notifications"><Bell size={20} /></button>
           <button className="icon-btn" type="button" onClick={() => setModal('account')} aria-label="Account"><CircleUserRound size={20} /></button>
-          <button className="primary add" disabled={!data} onClick={() => onAdd(addOptions)}><Plus size={19} /> Add</button>
+          {!recoveryArea && <button className="primary add" disabled={!data} onClick={() => onAdd(addOptions)}><Plus size={19} /> Add</button>}
         </div>
       </div>
     </header>
@@ -370,7 +373,7 @@ function App() {
           <StartupIdeas key={selected} id={selected} documentIndex={route[2]} />
         </Suspense>}
         {props && page !== 'startups' && <>
-          {page === 'domenii' ? placeholderArea ? <>
+          {page === 'domenii' ? recoveryArea ? <Recovery today={date} /> : placeholderArea ? <>
             <header className="view-heading"><h1>{placeholderArea.label}</h1></header>
             <section className="panel"><p className="empty">This area is empty for now.</p></section>
           </> : <Domains {...props} selected={selected} newDomain={() => setModal('domain')}

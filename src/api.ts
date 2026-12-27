@@ -138,3 +138,18 @@ export async function setPush(enabled: boolean, prepared?: ServiceWorkerRegistra
   }
   localStorage.setItem('organizer-push', String(enabled));
 }
+
+export type RecoveryHabit = { id: string; name: string; days: Partial<Record<string, boolean>> };
+
+async function recovery<T>(action: 'list' | 'add' | 'checkin', payload: object) {
+  if (!client) throw new Error('Supabase connection is not configured.');
+  const { data, error } = await client.rpc('organizer_recovery', { action, payload });
+  if (error?.code === '23505') throw new Error('You already track a habit with that name.');
+  if (error) throw new Error(action === 'list' ? 'Could not load check-ins.' : 'Could not save your change. Try again.');
+  return data as T;
+}
+
+export const recoveryHabits = (day: string) => recovery<RecoveryHabit[]>('list', { day });
+export const addRecoveryHabit = (id: string, name: string) => recovery<RecoveryHabit>('add', { id, name });
+export const saveRecoveryCheckIn = (id: string, day: string, gaveIn: boolean | null) =>
+  recovery<boolean>('checkin', { id, day, gave_in: gaveIn });

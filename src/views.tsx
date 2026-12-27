@@ -35,7 +35,9 @@ function EntryRow({ entry, onToggle, dates, today, agenda }: {
   const funLabel = sport ? `Fun · ${sport === 'other' ? 'Sports' : sportLabels[sport]}` : '';
   const dayLabel = dates && date ? dateLabel(date, { day: 'numeric', month: 'short' }) : kinds[entry.kind];
   const overdue = !!(today && date && date < today && !entry.done);
-  const meta = sport || agenda || (today && date === today) ? '' : overdue ? `Overdue · ${dayLabel}` : dayLabel;
+  const lateDays = overdue ? Temporal.PlainDate.from(date!).until(Temporal.PlainDate.from(today!)).days : 0;
+  const meta = sport || agenda || (today && date === today) ? '' :
+    lateDays ? `${lateDays} ${lateDays === 1 ? 'day' : 'days'} overdue · Due ${dayLabel}` : dayLabel;
   const time = entry.starts_at ? timeLabel(entry.starts_at) : '';
   async function toggle() {
     setBusy(true);
@@ -137,8 +139,10 @@ function Progress({ data, date, onGoal }: Pick<ViewProps, 'data' | 'date' | 'onG
 export function Today({ data, date, onToggle, onGoal }: ViewProps) {
   const dateKey = date.toString();
   const week = weekOf(date);
-  const tasks = data.entries.filter((entry) => entry.kind === 'task' && (entry.day === dateKey ||
-    (entry.day && entry.day < dateKey && !entry.done))).sort((a, b) => Number(a.done) - Number(b.done) || orderScheduled(a, b));
+  const overdue = data.entries.filter((entry) => entry.kind === 'task' && entry.day && entry.day < dateKey && !entry.done)
+    .sort(orderScheduled);
+  const tasks = data.entries.filter((entry) => entry.kind === 'task' && entry.day === dateKey)
+    .sort((a, b) => Number(a.done) - Number(b.done) || orderScheduled(a, b));
   const upcoming = data.entries.filter((entry) => entry.starts_at && Date.parse(entry.starts_at) >= Date.now())
     .sort(orderScheduled).slice(0, 4);
   const openTasks = tasks.filter((entry) => !entry.done).length;
@@ -147,13 +151,21 @@ export function Today({ data, date, onToggle, onGoal }: ViewProps) {
       <div><time className="date-line" dateTime={dateKey}>{dateLabel(dateKey, { weekday: 'long', day: 'numeric', month: 'long' })}</time><h1>Today</h1></div>
     </header>
     <div className="today-grid">
-      <section className="panel today-panel" aria-labelledby="today-tasks">
-        <div className="today-panel-head">
-          <h2 id="today-tasks">To do today</h2>
-          {tasks.length > 0 && <span className="open-count">{openTasks} open</span>}
-        </div>
-        <EntryList entries={tasks} onToggle={onToggle} empty="No tasks due today." today={dateKey} />
-      </section>
+      <div className="today-task-stack">
+        {overdue.length > 0 && <section className="panel today-panel overdue-panel" aria-labelledby="today-overdue">
+          <div className="today-panel-head">
+            <h2 id="today-overdue">Overdue</h2><span className="open-count">{overdue.length} open</span>
+          </div>
+          <EntryList entries={overdue} onToggle={onToggle} empty="" today={dateKey} />
+        </section>}
+        <section className="panel today-panel" aria-labelledby="today-tasks">
+          <div className="today-panel-head">
+            <h2 id="today-tasks">To do today</h2>
+            {tasks.length > 0 && <span className="open-count">{openTasks} open</span>}
+          </div>
+          <EntryList entries={tasks} onToggle={onToggle} empty="No tasks due today." today={dateKey} />
+        </section>
+      </div>
       <div className="today-side">
         <section className="agenda" aria-labelledby="today-upcoming">
           <div className="section-head"><h2 id="today-upcoming">Upcoming</h2></div>

@@ -39,7 +39,7 @@ before(async () => {
       select current_setting('request.jwt.claim.role', true)
     $$;
   `);
-  for (const migration of ['20261225193900_organizer.sql', '20261225193914_reminders.sql', '20261226162414_organizer_google_health.sql', '20261226165838_organizer_startup_ideas.sql']) {
+  for (const migration of ['20261225193900_organizer.sql', '20261225193914_reminders.sql', '20261226162414_organizer_google_health.sql', '20261226165838_organizer_startup_ideas.sql', '20261227210834_organizer_recovery.sql']) {
     await db.exec(await readFile(new URL(`../supabase/migrations/${migration}`, import.meta.url), 'utf8'));
   }
   await db.query("insert into auth.users values ($1,'owner@example.test',now()),($2,'other@example.test',now())", [owner, other]);
@@ -264,4 +264,40 @@ test('startup documents are private, validated, and saved with idempotent links'
   assert.equal('documents' in record, false);
   assert.deepEqual((await startups('get', { id: saved.id })).documents, args.documents);
   assert.equal(await startups('get', { id: 'invalid' }), null);
+});
+
+
+test('Recovery check-ins are private, editable and separate from organizer entries', async () => {
+  const recover = async (action, payload = {}) =>
+    (await db.query('select organizer_recovery($1,$2) as data', [action, payload])).rows[0].data;
+  await db.exec('reset role');
+  const { rows: [{ day, future, prior, outside }] } = await db.query(`
+    select today::text as day, (today+1)::text as future, (today-1)::text as prior, (today-7)::text as outside
+    from (select (now() at time zone 'Europe/Bucharest')::date as today) d`);
+  await role('anon');
+  await assert.rejects(recover('list', { day }), { code: '42501' });
+  await role('service_role');
+  await assert.rejects(recover('list', { day }), { code: '42501' });
+  await role('authenticated', other);
+  await assert.rejects(recover('list', { day }), { code: '42501' });
+  await role('authenticated', owner);
+  await assert.rejects(db.exec('select * from organizer_private.recovery_habits'), { code: '42501' });
+  await assert.rejects(db.exec('select * from organizer_private.recovery_checkins'), { code: '42501' });
+  assert.deepEqual(await recover('list', { day }), []);
+  const id = randomUUID();
+  const added = { id, name: 'Fictitious habit'};
+  assert.deepEqual(await recover('add', added), { ...added, days: {} });
+  assert.deepEqual(await recover('add', added), { ...added, days: {} });
+  await assert.rejects(recover('add', { ...added, id: randomUUID(), name: 'fictitious habit' }), { code: '23505' });
+  await assert.rejects(recover('checkin', { id, day: future, gave_in: true }), /earlier date/);
+  await assert.rejects(recover('checkin', { id, day, gave_in: 'true' }), /response/);
+  await recover('checkin', { id, day, gave_in: false });
+  await recover('checkin', { id, day: prior, gave_in: true });
+  await recover('checkin', { id, day: outside, gave_in: true });
+  assert.deepEqual(await recover('list', { day }), [{ ...added, days: { [day]: false, [prior]: true } }]);
+  assert.deepEqual(await recover('list', { day: outside }), [{ ...added, days: { [outside]: true } }]);
+  await recover('checkin', { id, day, gave_in: true });
+  await recover('checkin', { id, day: prior, gave_in: null });
+  assert.deepEqual(await recover('list', { day }), [{ ...added, days: { [day]: true } }]);
+  assert.equal((await organizer('search', { query: added.name })).length, 0);
 });
