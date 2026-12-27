@@ -68,7 +68,7 @@ Dot folosește permisiunile asociate pluginului. Salvează manual din conversaț
 
 ### Google Health pentru Fitbit
 
-**Areas → Health** poate citi un rezumat al ultimelor șapte zile complete de la dispozitivele Fitbit și Google, separat de bifele manuale din organizator. Integrarea citește la deschiderea paginii sau la **Refresh**. Serverul păstrează doar credentialul de conectare criptat, iar valorile nu sunt salvate în organizator sau trimise pluginului ChatGPT.
+**Areas → Health** afișează pașii și pulsul în repaus din ziua curentă, somnul principal încheiat azi și graficele ultimelor șapte zile complete din datele Fitbit și Google, separat de bifele manuale din organizator. Integrarea citește la deschiderea paginii sau la **Refresh**. Serverul păstrează doar credentialul de conectare criptat, iar valorile nu sunt salvate în organizator sau trimise pluginului ChatGPT.
 
 1. În Google Cloud, activează **Google Health API**, adaugă contul personal Google autorizat al organizatorului ca utilizator de test și creează un client OAuth **Web application** separat pentru Google Health. Contul trebuie să fie și cel conectat la aplicația Google Health. Adaugă callback-ul `https://<project-ref>.supabase.co/functions/v1/google-health`. [Configurare Google Cloud și OAuth](https://developers.google.com/health/setup)
 2. În **Data Access** alege doar scope-urile Google Health `activity_and_fitness.readonly`, `sleep.readonly` și `health_metrics_and_measurements.readonly`. Conectarea folosește și `openid` și `email` pentru verificarea contului. În **Testing**, Google expiră refresh token-ul după șapte zile și pagina oferă reconectare. [Permisiuni Google Health](https://developers.google.com/health/scopes)

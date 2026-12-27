@@ -157,6 +157,13 @@ h3 { font-size: .9375rem; font-weight: 650; }
 .health-chart { --chart-ink: #eeb479; min-width: 0; padding: clamp(13px, 1.5vw, 22px); border: 1px solid var(--line); border-radius: var(--radius); background: var(--rail); }
 .health-chart-sleepMinutes { --chart-ink: #b6b9f4; }
 .health-chart-restingBpm { --chart-ink: #efa38f; }
+.health-today { margin-top: 21px; }
+.health-today-metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin: 0; }
+.health-today-metrics > div { min-width: 0; padding: 11px 14px; border: 1px solid var(--line); border-radius: 9px; }
+.health-today-metrics dt { display: flex; align-items: center; gap: 7px; color: var(--muted); font-size: .85rem; }
+.health-today-metrics dt svg { flex: none; color: var(--chart-ink, #eeb479); }
+.health-today-metrics dd { margin: 3px 0 0; font-size: 1.4rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.health-today-metrics dd :is(small,span) { color: var(--muted); font-size: .8125rem; font-weight: 500; }
 .health-chart h3 { display: flex; align-items: center; gap: 8px; color: var(--text); }
 .health-chart h3 svg { color: var(--chart-ink); flex: none; }
 .health-value { margin-top: 6px; font-size: clamp(1.7rem, 3.25vw, 2.45rem); line-height: 1.2; font-weight: 700; font-variant-numeric: tabular-nums; }
@@ -209,6 +216,10 @@ h3 { font-size: .9375rem; font-weight: 650; }
 .detail-heading h1 { font-size: 2rem; }
 .watchlist-layout { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); align-items: start; gap: 18px; }
 .watchlist-layout > section:last-child > h2 { margin-bottom: 8px; }
+.watchlist-page:focus { outline: none; }
+.watchlist-pagination { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; margin-top: 13px; }
+.watchlist-pagination button { padding-inline: 8px; gap: 3px; font-size: .8125rem; }
+.watchlist-pagination [role="status"] { color: var(--muted); font-size: .8125rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .sports-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; }
 .sports-head h2, .sports-links { display: flex; align-items: center; gap: 9px; }
 .sports-head h2 svg { color: var(--fun); }
@@ -321,6 +332,9 @@ dialog::backdrop { background: #06070bd9; }
   .topbar .add { padding-inline: 8px; }
   .main { padding-top: 24px; }
   .health-charts { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .health-today-metrics { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+  .health-today-metrics > div { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 3px 10px; padding: 7px 10px; }
+  .health-today-metrics dd { margin: 0; font-size: 1.1rem; }
   .view-heading { margin-bottom: 16px; }
   .today-grid, .calendar-layout, .progress-grid, .domain-grid, .watchlist-layout { grid-template-columns: minmax(0,1fr); gap: 12px; }
   .today-grid { gap: 20px; }

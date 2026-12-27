@@ -14,7 +14,7 @@ type Interval = { startTime?: string; startUtcOffset?: string; endTime?: string;
 type DataPoint = {
   civilStartTime?: { date?: CivilDate };
   steps?: { countSum?: string };
-  sleep?: { interval?: Interval; summary?: { minutesAsleep?: string } };
+  sleep?: { interval?: Interval; metadata?: { mainSleep?: boolean }; summary?: { minutesAsleep?: string } };
   dailyRestingHeartRate?: { date?: CivilDate; beatsPerMinute?: string };
   exercise?: { interval?: Interval };
 };
@@ -66,34 +66,46 @@ function reconcile(type: string, field: string, from: string, to: string) {
 export async function summary(access: string, permissions: Permissions, today = Temporal.Now.plainDateISO('Europe/Bucharest')) {
   const first = today.subtract({ days: 7 });
   const from = first.toString();
-  const to = today.toString();
+  const date = today.toString();
+  const tomorrow = today.add({ days: 1 });
+  const to = tomorrow.toString();
   const civil = ({ year, month, day }: Temporal.PlainDate) => ({ date: { year, month, day }, time: { hours: 0 } });
   const [steps, sleep, resting, exercises] = await Promise.all([
     permissions.activity ? pages(new URL(api + '/dataTypes/steps/dataPoints:dailyRollUp'), access, {
-      range: { start: civil(first), end: civil(today) }, windowSizeDays: 1, dataSourceFamily: wearable,
+      range: { start: civil(first), end: civil(tomorrow) }, windowSizeDays: 1, dataSourceFamily: wearable,
     }) : [],
     permissions.sleep ? pages(reconcile('sleep', 'sleep.interval.civil_end_time', from, to), access) : [],
     permissions.resting ? pages(reconcile('daily-resting-heart-rate', 'daily_resting_heart_rate.date', from, to), access) : [],
-    permissions.activity ? pages(reconcile('exercise', 'exercise.interval.civil_start_time', from, to), access) : [],
+    permissions.activity ? pages(reconcile('exercise', 'exercise.interval.civil_start_time', from, date), access) : [],
   ]);
 
+  const current = {
+    date, steps: null as number | null, restingBpm: null as number | null, lastNightSleepMinutes: null as number | null,
+  };
   const days = new Map<string, Day>();
   for (let index = 0; index < 7; index++) {
     const date = first.add({ days: index }).toString();
     days.set(date, { date, steps: null, sleepMinutes: null, restingBpm: null, activities: permissions.activity ? 0 : null });
   }
   for (const point of steps) {
-    const day = days.get(dateKey(point.civilStartTime?.date));
+    const key = dateKey(point.civilStartTime?.date);
+    const day = key === date ? current : days.get(key);
     if (day) day.steps = nonnegative(point.steps?.countSum);
   }
   for (const point of sleep) {
     const interval = point.sleep?.interval;
-    const day = days.get(intervalDay(interval?.endTime, interval?.endUtcOffset));
+    const key = intervalDay(interval?.endTime, interval?.endUtcOffset);
     const minutes = nonnegative(point.sleep?.summary?.minutesAsleep);
-    if (day && minutes !== null) day.sleepMinutes = (day.sleepMinutes ?? 0) + minutes;
+    if (minutes === null) continue;
+    if (key === date && point.sleep?.metadata?.mainSleep === true) {
+      current.lastNightSleepMinutes = Math.max(current.lastNightSleepMinutes ?? 0, minutes);
+    }
+    const day = days.get(key);
+    if (day) day.sleepMinutes = (day.sleepMinutes ?? 0) + minutes;
   }
   for (const point of resting) {
-    const day = days.get(dateKey(point.dailyRestingHeartRate?.date));
+    const key = dateKey(point.dailyRestingHeartRate?.date);
+    const day = key === date ? current : days.get(key);
     if (day) day.restingBpm = nonnegative(point.dailyRestingHeartRate?.beatsPerMinute);
   }
   for (const point of exercises) {
@@ -101,5 +113,5 @@ export async function summary(access: string, permissions: Permissions, today = 
     const day = days.get(intervalDay(interval?.startTime, interval?.startUtcOffset));
     if (day && day.activities !== null) day.activities++;
   }
-  return { status: 'connected' as const, permissions, days: Array.from(days.values()).reverse() };
+  return { status: 'connected' as const, permissions, today: current, days: Array.from(days.values()).reverse() };
 }

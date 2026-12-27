@@ -1,8 +1,44 @@
-import { useState } from 'react';
-import { CalendarDays, ChevronDown, ChevronRight, ExternalLink, Trophy } from 'lucide-react';
+import { useRef, useState, type ReactNode } from 'react';
+import { CalendarDays, ChevronDown, ChevronLeft, ChevronRight, ExternalLink, Trophy } from 'lucide-react';
 import { calendarEventHref, dateLabel, dateOf, orderScheduled, sportLabels, sportOf, timeLabel, type Entry, type Sport } from './model';
 import { entryHref, openEntry } from './navigation';
 import { EntryList } from './views';
+
+function WatchlistPages({ entries, pageSize, label, children }: {
+  entries: Entry[]; pageSize: number; label: string; children: (entries: Entry[]) => ReactNode;
+}) {
+  const [selected, setSelected] = useState(1);
+  const position = useRef<HTMLDivElement>(null);
+  const pageCount = Math.max(1, Math.ceil(entries.length / pageSize));
+  const page = Math.min(selected, pageCount);
+  const start = (page - 1) * pageSize;
+  const end = Math.min(start + pageSize, entries.length);
+
+  function changePage(next: number) {
+    setSelected(next);
+    const list = position.current;
+    const topbar = document.querySelector('.topbar')?.getBoundingClientRect().bottom ?? 0;
+    if (list && list.getBoundingClientRect().top < topbar) {
+      list.focus({ preventScroll: true });
+      list.scrollIntoView({ block: 'start' });
+    }
+  }
+
+  return <>
+    <div ref={position} className="watchlist-page" tabIndex={-1}>{children(entries.slice(start, end))}</div>
+    {pageCount > 1 && <nav className="watchlist-pagination" aria-label={`${label} pages`}>
+      <button className="secondary" type="button" aria-label={`Previous page of ${label.toLowerCase()}`}
+        disabled={page === 1} onClick={() => changePage(page - 1)}>
+        <ChevronLeft size={17} aria-hidden="true" /><span>Previous</span>
+      </button>
+      <span role="status">{start + 1}–{end} of {entries.length}</span>
+      <button className="secondary" type="button" aria-label={`Next page of ${label.toLowerCase()}`}
+        disabled={page === pageCount} onClick={() => changePage(page + 1)}>
+        <span>Next</span><ChevronRight size={17} aria-hidden="true" />
+      </button>
+    </nav>}
+  </>;
+}
 
 function SportsList({ entries }: { entries: Entry[] }) {
   return <ul className="entries sports-list">{entries.map((entry) => {
@@ -61,18 +97,24 @@ export function Watchlist({ entries, onToggle }: {
           </div>
         </header>
         <h3 className="sports-section-title">Upcoming</h3>
-        {upcoming.length ? <SportsList entries={upcoming} /> : <p className="empty">
+        {upcoming.length ? <WatchlistPages key={active} entries={upcoming} pageSize={4} label="Upcoming events">
+          {(items) => <SportsList entries={items} />}
+        </WatchlistPages> : <p className="empty">
           {sports.length ? 'No upcoming events for this selection.' :
             'No sports events yet. Ask ChatGPT to save an announced match or race through your organizer plugin.'}
         </p>}
         {past.length > 0 && <details className="sports-history">
           <summary>Past events <span>({past.length})</span><ChevronDown size={17} aria-hidden="true" /></summary>
-          <SportsList entries={past} />
+          <WatchlistPages key={active} entries={past} pageSize={4} label="Past events">
+            {(items) => <SportsList entries={items} />}
+          </WatchlistPages>
         </details>}
       </section>
       <section className="panel" aria-labelledby="to-watch-title">
         <h2 id="to-watch-title">To watch</h2>
-        <EntryList entries={entries.filter((entry) => entry.kind === 'watch')} onToggle={onToggle} empty="No titles saved yet." />
+        <WatchlistPages entries={entries.filter((entry) => entry.kind === 'watch')} pageSize={8} label="Saved titles">
+          {(items) => <EntryList entries={items} onToggle={onToggle} empty="No titles saved yet." />}
+        </WatchlistPages>
       </section>
     </div>
   </>;

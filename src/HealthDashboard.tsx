@@ -20,6 +20,27 @@ function display(field: Metric, value: number) {
   return Math.round(value).toLocaleString(locale);
 }
 
+function HealthToday({ report }: { report: Extract<HealthReport, { status: 'connected' }> }) {
+  const { today, permissions } = report;
+  if (!today) return null;
+  return <section className="health-today" aria-labelledby="health-today-title">
+    <div className="section-head">
+      <h3 id="health-today-title">Today</h3>
+      <time className="health-unit" dateTime={today.date}>{dateLabel(today.date, { weekday: 'short', day: 'numeric', month: 'short' })}</time>
+    </div>
+    <dl className="health-today-metrics">
+      {metricDefinitions.map(({ field, label, icon: Icon, permission, unitShort }) => {
+        const value = field === 'sleepMinutes' ? today.lastNightSleepMinutes : today[field];
+        return <div key={field} className={`health-chart-${field}`}>
+          <dt><Icon size={18} aria-hidden="true" />{field === 'sleepMinutes' ? 'Last night’s sleep' : label}</dt>
+          <dd>{!permissions[permission] ? <span>Not shared</span> : value === null ? <span>No data yet</span>
+            : <>{display(field, value)}<small>{unitShort}</small></>}</dd>
+        </div>;
+      })}
+    </dl>
+  </section>;
+}
+
 function HealthChart({ metric, days, shared }: { metric: Definition; days: HealthDay[]; shared: boolean }) {
   const { field, label, icon: Icon, unit, unitShort } = metric;
   const values = days.flatMap((day) => day[field] === null ? [] : [day[field]]);
@@ -112,7 +133,7 @@ export function HealthDashboard() {
     {(report?.status === 'disconnected' || report?.status === 'expired') && <div className="health-connect">
       <p className="empty">{report.status === 'expired'
         ? 'Google Health access expired. Reconnect to load your Fitbit data again.'
-        : 'Connect your Google Health account to see a seven-day summary of sleep, steps and resting heart rate from your wearable.'}</p>
+        : 'Connect your Google Health account to see today’s data and a seven-day summary of sleep, steps and resting heart rate from your wearable.'}</p>
       <button className="primary" disabled={busy} onClick={() => void changeConnection('connect')}>
         {report.status === 'expired' ? 'Reconnect Google Health' : 'Connect Google Health'}
       </button>
@@ -122,6 +143,7 @@ export function HealthDashboard() {
         <span>Some metrics were not shared.</span>
         <button className="text-button" disabled={busy} onClick={() => void changeConnection('connect')}>Manage access</button>
       </div>}
+      <HealthToday report={connected} />
       <h3 className="health-period">Last 7 complete days</h3>
       <div className="health-charts">
         {metricDefinitions.map((metric) => <HealthChart key={metric.field} metric={metric}

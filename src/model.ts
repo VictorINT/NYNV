@@ -19,6 +19,7 @@ export type Snapshot = { domains: Domain[]; entries: Entry[] };
 export type HealthDay = { date: string; steps: number | null; sleepMinutes: number | null; restingBpm: number | null; activities: number | null };
 export type HealthReport = {
   status: 'connected'; days: HealthDay[];
+  today?: Pick<HealthDay, 'date' | 'steps' | 'restingBpm'> & { lastNightSleepMinutes: number | null };
   permissions: { activity: boolean; sleep: boolean; resting: boolean };
 } | { status: 'unconfigured' | 'disconnected' | 'expired' };
 export type Draft = Partial<Pick<Entry, 'id' | 'title' | 'kind' | 'notes' | 'original_text' | 'domain_id' |
