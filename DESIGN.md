@@ -1,22 +1,24 @@
 ---
 name: "2027 · Personal Organizer"
-description: "A task-first organizer with a near-black canvas and warm orange accent."
+description: "A task-first organizer with a charcoal canvas with a lavender accent and terracotta highlights."
 colors:
-  canvas: "#0B0C0F"
-  rail: "#101216"
-  surface: "#121419"
-  surface-raised: "#181B21"
-  surface-hover: "#1D2027"
-  text: "#EEEEEF"
-  muted: "#A7AAB3"
-  line: "#2A2E36"
-  control: "#676D78"
-  accent: "#EE8730"
-  accent-hover: "#FFA457"
-  accent-surface: "#291C14"
-  accent-line: "#93582C"
-  on-accent: "#16100B"
-  overdue: "#EAB9A4"
+  canvas: "#1c1c1c"
+  rail: "#202022"
+  surface: "#242426"
+  surface-raised: "#2B2B30"
+  surface-hover: "#33333a"
+  text: "#F5F5F5"
+  muted: "#BEBDC8"
+  line: "#44434b"
+  control: "#858492"
+  accent: "#9999FF"
+  accent-fill: "#9999FF"
+  accent-hover: "#B2B2FF"
+  accent-surface: "#303047"
+  accent-line: "#8080C9"
+  on-accent: "#161625"
+  overdue-line: "#D66853"
+  overdue: "#F0917E"
   error-ink: "#FFD5D1"
   error-surface: "#2D1C20"
 typography:
@@ -44,11 +46,11 @@ spacing:
 
 ## Visual language
 
-The portfolio's near-black palette, warm orange, compact wordmark, and Space Grotesk typography carry through the organizer. Use orange for primary actions, focus, selected dates, and completion indicators. Keep panel fills close to the canvas and divide rows with a single quiet border. Secondary text uses a brighter slate for sustained reading. Use JetBrains Mono for the wordmark and Today date.
+Charcoal surfaces and off-white text provide the base. Lavender marks primary actions, focus, and selected dates. Terracotta borders and a lighter terracotta for text identify overdue work. Keep panel fills close to the canvas and divide rows with a single quiet border. Secondary text uses a cool light grey. Use JetBrains Mono for the wordmark and Today date.
 
 ## Navigation and layout
 
-Align the desktop header and content to the same viewport gutter. Use a short orange underline on the current section. At 960px and below, the main destinations move to a fixed dock with icons and labels. The Areas button opens a compact menu anchored to the button. Search, account, notifications, and Add stay in the top bar.
+Align the desktop header and content to the same viewport gutter. Use a short lavender underline on the current section. At 960px and below, the main destinations move to a fixed dock with icons and labels. The Areas button opens a compact menu anchored to the button. Search, account, notifications, and Add stay in the top bar.
 
 On Today, give the task list the wider column. Stack Upcoming and weekly progress to its right. On smaller screens, place those sections after tasks. Keep empty states compact. Preserve wrapping for long titles and room to scroll past the dock.
 
