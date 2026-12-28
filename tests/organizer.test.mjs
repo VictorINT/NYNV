@@ -43,7 +43,7 @@ before(async () => {
       select current_setting('request.jwt.claim.role', true)
     $$;
   `);
-  for (const migration of ['20261225193900_organizer.sql', '20261225193914_reminders.sql', '20261226162414_organizer_google_health.sql', '20261226165838_organizer_startup_ideas.sql', '20261227210834_organizer_recovery.sql', '20261227211349_organizer_recovery_lock.sql']) {
+  for (const migration of ['20261225193900_organizer.sql', '20261225193914_reminders.sql', '20261226162414_organizer_google_health.sql', '20261226165838_organizer_startup_ideas.sql', '20261227210834_organizer_recovery.sql', '20261227211349_organizer_recovery_lock.sql', '20261228140729_organizer_task_workflow.sql']) {
     await db.exec(await readFile(new URL(`../supabase/migrations/${migration}`, import.meta.url), 'utf8'));
   }
   await db.query("insert into auth.users values ($1,'owner@example.test',now()),($2,'other@example.test',now())", [owner, other]);
@@ -337,4 +337,42 @@ test('Recovery check-ins are private, editable and separate from organizer entri
   await db.exec("update organizer_private.recovery_unlocks set expires_at = now() - interval '1 minute'");
   await role('authenticated', owner);
   await assert.rejects(recover('list', { day }), { code: '42501' });
+});
+
+test('task chains complete atomically and enforce dependencies through the shared write path', async () => {
+  await role('authenticated', owner);
+  const write = async (item) => (await organizer('save', { items: [{ request_id: randomUUID(), ...item }] }))[0];
+  const get = (id) => organizer('get', { id });
+  const a = (await write({ kind: 'task', title: 'Workflow A', task_points: 3 })).entry;
+  const b = (await write({ kind: 'task', title: 'Workflow B' })).entry;
+  const c = (await write({ kind: 'task', title: 'Workflow C', depends_on: [a.id, b.id], task_reason: 'Awaiting input' })).entry;
+  assert.equal(a.task_points, 3);
+  assert.equal(c.task_reason, 'Awaiting input');
+  assert.deepEqual(new Set(c.depends_on), new Set([a.id, b.id]));
+  assert.match((await write({ id: a.id, depends_on: [c.id] })).error, /cycle/);
+  assert.match((await write({ id: b.id, kind: 'watch' })).error, /must stay a task/);
+  assert.match((await write({ id: c.id, done: true })).error, /prerequisites/);
+  const failedNext = await write({ kind: 'task', title: 'Impossible successor',
+    task_parent_id: c.id, task_relation: 'next', complete_parent: true });
+  assert.match(failedNext.error, /prerequisites/);
+  assert.deepEqual(await organizer('search', { query: 'Impossible successor' }), []);
+  assert.equal((await get(c.id)).done, false);
+  await write({ id: a.id, done: true });
+  const sub = (await write({ kind: 'task', title: 'Independent subtask',
+    task_parent_id: b.id, task_relation: 'subtask' })).entry;
+  assert.equal((await write({ id: sub.id, done: true })).entry.done, true);
+  assert.equal((await get(b.id)).done, false);
+  await role('service_role');
+  assert.match((await write({ id: c.id, done: true })).error, /prerequisites/);
+  await role('authenticated', owner);
+  await write({ id: b.id, done: true });
+  const successor = { request_id: randomUUID(), kind: 'task', title: 'Workflow D',
+    task_parent_id: c.id, task_relation: 'next', complete_parent: true };
+  const created = (await write(successor)).entry;
+  assert.deepEqual((await write(successor)).entry, created);
+  assert.equal((await get(c.id)).done, true);
+  assert.deepEqual(created.depends_on, [c.id]);
+  assert.equal(created.task_parent_id, c.id);
+  assert.equal((await organizer('search', { query: 'Workflow D' })).length, 1);
+  assert.match((await write({ id: a.id, done: false })).error, /dependent/);
 });

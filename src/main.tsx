@@ -8,8 +8,9 @@ import { Calendar, Collection, Domains, Today, calendarDate, navigation } from '
 import { HealthDashboard } from './HealthDashboard';
 import { Watchlist } from './Watchlist';
 import { Recovery } from './Recovery';
-import { calendarEventHref, dateLabel, domainLabel, entryNotes, entryTitle, kinds, locale, sportLabels, sportOf, timeLabel, today, type Entry, type Goal, type Snapshot } from './model';
-import { entryReturn, openEntry } from './navigation';
+import { Tasks, TaskDetails } from './Tasks';
+import { calendarEventHref, dateLabel, domainLabel, entryNotes, entryTitle, kinds, locale, sportLabels, sportOf, timeLabel, today, type Entry, type Goal, type Snapshot, type TaskRelation } from './model';
+import { entryHref, entryReturn, openEntry } from './navigation';
 import './style.css';
 
 const StartupIdeas = lazy(() => import('./StartupIdeas').then(({ StartupIdeas }) => ({ default: StartupIdeas })));
@@ -200,11 +201,14 @@ function AccountPanel({ close }: { close: () => void }) {
   </Dialog>;
 }
 
-function EntryDetail({ entry, data, onEdit }: { entry: Entry | undefined; data: Snapshot; onEdit: () => void }) {
+function EntryDetail({ entry, data, onEdit, onToggle, onFollowUp, onLogReason }: {
+  entry: Entry | undefined; data: Snapshot; onEdit: () => void; onToggle: () => Promise<void>;
+  onFollowUp: (relation: TaskRelation) => void; onLogReason: () => void;
+}) {
   const domain = data.domains.find((candidate) => candidate.id === entry?.domain_id);
   const sport = entry ? sportOf(entry) : null;
   const back = entry?.kind === 'event' ? (sport ? calendarEventHref(entry) : '#calendar') : entry?.kind === 'watch' ? '#de-vazut' :
-    entry?.kind === 'inbox' ? '#inbox' : domain ? `#domenii/${domain.id}` : '#azi';
+    entry?.kind === 'inbox' ? '#inbox' : entry?.kind === 'task' ? '#tasks' : domain ? `#domenii/${domain.id}` : '#azi';
   const from = entryReturn();
   return <>
     <a className="text-button back" href={from ?? back} onClick={(event) => {
@@ -234,6 +238,7 @@ function EntryDetail({ entry, data, onEdit }: { entry: Entry | undefined; data: 
         {!entry.day && !entry.starts_at && entry.kind !== 'task' && entry.value === null &&
           !entry.source_url && !entry.notes && !entry.original_text && <p className="empty">No details yet.</p>}
       </section>
+      {entry.kind === 'task' && <TaskDetails key={entry.id} task={entry} entries={data.entries} onToggle={onToggle} onFollowUp={onFollowUp} onLogReason={onLogReason} />}
     </> : <h1>Entry not found</h1>}
   </>;
 }
@@ -244,6 +249,7 @@ function App() {
   const [data, setData] = useState<Snapshot | null>(null);
   const [error, setError] = useState(authError() ? 'Could not sign in with this Google account.' : '');
   const [notice, setNotice] = useState('');
+  const [finishedTask, setFinishedTask] = useState<Entry>();
   const [modal, setModal] = useState<FormOptions | 'domain' | 'push' | 'account' | null>(null);
   const [query, setQuery] = useState('');
   const [date, setDate] = useState(today);
@@ -289,6 +295,7 @@ function App() {
     if (!session) {
       fetchId.current++;
       setData(null);
+      setFinishedTask(undefined);
       return;
     }
     void refresh();
@@ -317,7 +324,7 @@ function App() {
     </main>
   </div>;
 
-  const page = navigation.some(({ path }) => path === route[0]) || route[0] === 'cauta' || route[0] === 'intrare'
+  const page = navigation.some(({ path }) => path === route[0]) || route[0] === 'cauta' || route[0] === 'intrare' || route[0] === 'tasks'
     ? route[0] : 'azi';
   const selected = route[1] || '';
   const onAdd = (options?: FormOptions) => setModal(options ?? {});
@@ -329,11 +336,15 @@ function App() {
   const healthArea = page === 'domenii' && !placeholderArea && !recoveryArea && (domain?.key === 'sport' || !domain);
   const addOptions: FormOptions = page === 'azi' ? { kind: 'task', day: date.toString() }
     : page === 'calendar' ? { kind: 'event', day: calendarDate(selected, date).toString() }
+    : page === 'tasks' ? { kind: 'task' }
     : page === 'inbox' ? { kind: 'inbox' }
     : page === 'de-vazut' ? { kind: 'watch' }
     : page === 'domenii' && !placeholderArea ? { domain: domain?.id }
     : {};
-  const onToggle = (entry: Entry) => attempt(() => save({ request_id: crypto.randomUUID(), id: entry.id, done: !entry.done }));
+  const onToggle = (entry: Entry) => attempt(async () => {
+    const saved = await save({ request_id: crypto.randomUUID(), id: entry.id, done: !entry.done });
+    setFinishedTask(saved.done ? saved : undefined);
+  });
   const onGoal = (goal: Goal, updated: number) => attempt(() => markGoal(goal, updated));
   const props = data && { data, date, onAdd, onToggle, onGoal };
   const entry = data?.entries.find((item) => item.id === selected);
@@ -364,6 +375,15 @@ function App() {
       <main className="main" ref={mainRef} tabIndex={-1}>
         {error && <div className="feedback error page-error" role="alert"><CircleAlert size={18} aria-hidden="true" /><span>{error}</span><button className="secondary" onClick={refresh}>Retry</button></div>}
         <p className="sr-only" role="status">{notice}</p>
+        {finishedTask && page !== 'intrare' && page !== 'domenii' && <div className="feedback task-completed">
+          <span role="status"><strong>Completed</strong> · {finishedTask.title}</span>
+          <button type="button" className="secondary" onClick={() => {
+            onAdd({ kind: 'task', domain: finishedTask.domain_id ?? undefined,
+              followUp: { parent: finishedTask, relation: 'next', complete: false } });
+            setFinishedTask(undefined);
+          }}>Add next step</button>
+          <button type="button" className="icon-btn" aria-label="Dismiss task confirmation" onClick={() => setFinishedTask(undefined)}><X size={18} /></button>
+        </div>}
         {!data && !error && page !== 'startups' && <div className="loading-view" role="status">
           <span className="sr-only">Loading your organizer…</span>
           <div className="loading-heading" aria-hidden="true" />
@@ -381,8 +401,15 @@ function App() {
             : page === 'calendar' ? <Calendar {...props} selected={selected} />
             : page === 'inbox' ? <Collection title="Inbox" entries={data.entries.filter((item) => item.kind === 'inbox')} onToggle={onToggle} />
             : page === 'de-vazut' ? <Watchlist entries={data.entries} onToggle={onToggle} />
+            : page === 'tasks' ? <Tasks entries={data.entries} />
             : page === 'cauta' ? <Collection title="Search" entries={data.entries} onToggle={onToggle} query={query} onQuery={setQuery} />
-            : page === 'intrare' ? <EntryDetail entry={entry} data={data} onEdit={() => entry && onAdd({ entry })} />
+            : page === 'intrare' ? <EntryDetail entry={entry} data={data} onEdit={() => entry && onAdd({ entry })}
+              onToggle={async () => { if (entry && location.hash === entryHref(entry.id)) await onToggle(entry); }}
+              onLogReason={() => entry && onAdd({ entry, focusReason: true })}
+              onFollowUp={(relation) => entry && onAdd({
+                kind: 'task', domain: entry.domain_id ?? undefined,
+                followUp: { parent: entry, relation, complete: relation === 'next' && !entry.done },
+              })} />
             : <Today {...props} />}
         </>}
       </main>
@@ -396,8 +423,8 @@ function App() {
         close(); location.hash = `domenii/${created.id}`; await refresh();
       }} />
     </Dialog>}
-    {modal && typeof modal === 'object' && data && <Dialog title={modal.entry ? 'Edit entry' : 'Add entry'} close={close}>
-      <EntryForm options={modal} domains={data.domains} onSave={async (draft) => {
+    {modal && typeof modal === 'object' && data && <Dialog title={modal.followUp ? (modal.followUp.relation === 'next' ? 'Add next step' : 'Add subtask') : modal.entry ? 'Edit entry' : 'Add entry'} close={close}>
+      <EntryForm options={modal} domains={data.domains} entries={data.entries} onSave={async (draft) => {
         const saved = await save(draft);
         setData((current) => current && {
           ...current,

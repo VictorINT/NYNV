@@ -17,6 +17,15 @@ const databaseMessages = new Map([
   ['Rezoluție necunoscută.', 'Unknown resolution.'],
   ['Valoarea bifei este obligatorie.', 'A value is required for this check-in.'],
   ['Operațiune necunoscută.', 'Unknown action.'],
+  ...[
+    'Finish all prerequisites before completing this task.',
+    'Reopen the completed dependent tasks first.',
+    'That dependency would create a cycle.',
+    'A linked task must stay a task.',
+    'One of the prerequisite tasks could not be found.',
+    'The parent task could not be found.',
+    'Choose at most 100 prerequisites.',
+  ].map((message): [string, string] => [message, message]),
 ]);
 
 async function call<T>(action: string, payload: object = {}): Promise<T> {

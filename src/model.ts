@@ -7,12 +7,16 @@ export const kinds = {
   watch: 'Watchlist', inbox: 'Inbox',
 };
 export type Kind = keyof typeof kinds;
+export const storyPoints = [1, 2, 3, 5, 8, 13, 21] as const;
+export type TaskRelation = 'next' | 'subtask';
 export type Goal = 'gym' | 'nutrition';
 export type Domain = { id: string; name: string; key: string | null };
 export type Entry = {
   id: string; kind: Kind; title: string; notes: string | null; original_text: string | null;
   domain_id: string | null; day: string | null; starts_at: string | null; source_url: string | null;
   reminder_minutes: number | null; reminder_at: string | null; tracking_key: string | null;
+  task_points?: number | null; task_reason?: string | null;
+  task_parent_id?: string | null; task_relation?: TaskRelation | null; depends_on?: string[];
   done: boolean; goal_key: Goal | null; value: number | null; created_at: string;
 };
 export type Snapshot = { domains: Domain[]; entries: Entry[] };
@@ -23,7 +27,14 @@ export type HealthReport = {
   permissions: { activity: boolean; sleep: boolean; resting: boolean };
 } | { status: 'unconfigured' | 'disconnected' | 'expired' };
 export type Draft = Partial<Pick<Entry, 'id' | 'title' | 'kind' | 'notes' | 'original_text' | 'domain_id' |
-  'day' | 'starts_at' | 'source_url' | 'reminder_minutes' | 'done' | 'value'>> & { request_id: string };
+  'day' | 'starts_at' | 'source_url' | 'reminder_minutes' | 'done' | 'value' |
+  'task_points' | 'task_reason' | 'task_parent_id' | 'task_relation' | 'depends_on'>> & {
+    request_id: string; complete_parent?: boolean;
+  };
+
+export function openDependencies(entry: Entry, entries: Entry[]) {
+  return (entry.depends_on ?? []).filter((id) => !entries.some((task) => task.id === id && task.done));
+}
 
 export function domainLabel(domain: Domain) {
   return domain.key === 'sport' && domain.name === 'Sport și sănătate' ? 'Sports & Health' : domain.name;

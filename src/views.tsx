@@ -4,7 +4,7 @@ import {
   Activity, ArrowLeft, ArrowRight, Bell, CalendarDays, Check, Circle, Clapperboard,
   Dumbbell, Flag, Inbox, Layers3, Leaf, Lightbulb, Minus, Plus, Search, Sun,
 } from 'lucide-react';
-import { dateLabel, dateOf, domainLabel, entryNotes, entryTitle, kinds, locale, orderScheduled, searchText, sportLabels, sportOf, timeLabel, weekOf, type Entry, type Goal, type Snapshot } from './model';
+import { dateLabel, dateOf, domainLabel, entryNotes, entryTitle, kinds, locale, openDependencies, orderScheduled, searchText, sportLabels, sportOf, timeLabel, weekOf, type Entry, type Goal, type Snapshot } from './model';
 import type { FormOptions } from './EntryForm';
 import { entryHref, openEntry } from './navigation';
 
@@ -17,15 +17,16 @@ export const navigation = [
 
 const icons = { task: Circle, event: CalendarDays, resolution: Flag, checkin: Activity, watch: Clapperboard, inbox: Inbox };
 
-export function EntryList({ entries, onToggle, empty, dates = true, today, agenda = false }: {
-  entries: Entry[]; onToggle: (entry: Entry) => Promise<void>; empty: string; dates?: boolean; today?: string; agenda?: boolean;
+export function EntryList({ entries, onToggle, empty, dates = true, today, agenda = false, taskContext }: {
+  entries: Entry[]; onToggle: (entry: Entry) => Promise<void>; empty: string; dates?: boolean; today?: string; agenda?: boolean; taskContext?: Entry[];
 }) {
   if (!entries.length) return <p className="empty">{empty}</p>;
-  return <ul className="entries">{entries.map((entry) => <EntryRow entry={entry} onToggle={onToggle} dates={dates} today={today} agenda={agenda} key={entry.id} />)}</ul>;
+  return <ul className="entries">{entries.map((entry) => <EntryRow entry={entry} onToggle={onToggle} dates={dates} today={today} agenda={agenda}
+    blocked={!!taskContext && !entry.done && openDependencies(entry, taskContext).length > 0} key={entry.id} />)}</ul>;
 }
 
-function EntryRow({ entry, onToggle, dates, today, agenda }: {
-  entry: Entry; onToggle: (entry: Entry) => Promise<void>; dates: boolean; today?: string; agenda: boolean;
+function EntryRow({ entry, onToggle, dates, today, agenda, blocked }: {
+  entry: Entry; onToggle: (entry: Entry) => Promise<void>; dates: boolean; today?: string; agenda: boolean; blocked: boolean;
 }) {
   const [busy, setBusy] = useState(false);
   const Icon = icons[entry.kind];
@@ -45,7 +46,7 @@ function EntryRow({ entry, onToggle, dates, today, agenda }: {
   }
   return <li className="entry-row">
     {entry.kind === 'task' ? <button className={entry.done ? 'task-toggle checked' : 'task-toggle'} type="button"
-      aria-label={`Complete: ${title}`} aria-pressed={entry.done} onClick={toggle} disabled={busy}>
+      aria-label={`Complete: ${title}`} aria-pressed={entry.done} onClick={toggle} disabled={busy || blocked} title={blocked ? 'Finish prerequisites first' : undefined}>
       {entry.done && <Check size={15} />}
     </button> : agenda && date ? <time className="agenda-date" dateTime={date}>
       <span>{dateLabel(date, { month: 'short' })}</span><b>{dateLabel(date, { day: 'numeric' })}</b>
@@ -56,9 +57,9 @@ function EntryRow({ entry, onToggle, dates, today, agenda }: {
       openEntry(entry.id);
     }}>
       <strong className={entry.done ? 'done' : ''}>{title}</strong>
-      {(meta || time || funLabel || entry.value !== null) && <span className={`entry-meta${overdue ? ' overdue' : ''}`}>
+      {(meta || time || funLabel || blocked || entry.value !== null) && <span className={`entry-meta${overdue ? ' overdue' : ''}`}>
         {funLabel && <span className="fun-event">{funLabel}</span>}
-        {[meta, time, entry.value?.toLocaleString(locale)].filter(Boolean).join(' · ')}
+        {[blocked ? 'Blocked' : '', meta, time, entry.value?.toLocaleString(locale)].filter(Boolean).join(' · ')}
       </span>}
     </a>
     {entry.reminder_at && <span className="has-reminder" title="Reminder on"><Bell size={15} aria-label="Reminder on" /></span>}
@@ -149,6 +150,7 @@ export function Today({ data, date, onToggle, onGoal }: ViewProps) {
   return <>
     <header className="view-heading today-heading">
       <div><time className="date-line" dateTime={dateKey}>{dateLabel(dateKey, { weekday: 'long', day: 'numeric', month: 'long' })}</time><h1>Today</h1></div>
+      <a className="secondary" href="#tasks">Task board</a>
     </header>
     <div className="today-grid">
       <div className="today-task-stack">
@@ -156,14 +158,14 @@ export function Today({ data, date, onToggle, onGoal }: ViewProps) {
           <div className="today-panel-head">
             <h2 id="today-overdue">Overdue</h2><span className="open-count">{overdue.length} open</span>
           </div>
-          <EntryList entries={overdue} onToggle={onToggle} empty="" today={dateKey} />
+          <EntryList entries={overdue} onToggle={onToggle} empty="" today={dateKey} taskContext={data.entries} />
         </section>}
         <section className="panel today-panel" aria-labelledby="today-tasks">
           <div className="today-panel-head">
             <h2 id="today-tasks">To do today</h2>
             {tasks.length > 0 && <span className="open-count">{openTasks} open</span>}
           </div>
-          <EntryList entries={tasks} onToggle={onToggle} empty="No tasks due today." today={dateKey} />
+          <EntryList entries={tasks} onToggle={onToggle} empty="No tasks due today." today={dateKey} taskContext={data.entries} />
         </section>
       </div>
       <div className="today-side">
@@ -322,7 +324,7 @@ export function Calendar({ data, date, onToggle, onGoal, selected }: ViewProps &
           <div className="section-head"><h2>{dateLabel(active.toString())}</h2>
             {!active.equals(date) && <a className="text-button" href="#calendar">Today</a>}
           </div>
-          <EntryList entries={byDay.get(active.toString()) ?? []} dates={false} onToggle={onToggle} empty="No entries on this date." />
+          <EntryList entries={byDay.get(active.toString()) ?? []} dates={false} onToggle={onToggle} empty="No entries on this date." taskContext={data.entries} />
         </section>
       </div>
     </div>

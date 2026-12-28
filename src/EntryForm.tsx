@@ -1,18 +1,26 @@
 import { useRef, useState, type FormEvent } from 'react';
-import { asInput, domainLabel, entryNotes, entryTitle, kinds, localStart, today, type Domain, type Draft, type Entry, type Kind } from './model';
+import { asInput, domainLabel, entryNotes, entryTitle, kinds, localStart, searchText, storyPoints, today, type Domain, type Draft, type Entry, type Kind, type TaskRelation } from './model';
 
-export type FormOptions = { entry?: Entry; kind?: Kind; domain?: string; day?: string };
+export type FormOptions = {
+  entry?: Entry; kind?: Kind; domain?: string; day?: string; focusReason?: boolean;
+  followUp?: { parent: Entry; relation: TaskRelation; complete: boolean };
+};
 
-export function EntryForm({ options, domains, onSave }: {
-  options: FormOptions; domains: Domain[]; onSave: (draft: Draft) => Promise<void>;
+export function EntryForm({ options, domains, entries, onSave }: {
+  options: FormOptions; domains: Domain[]; entries: Entry[]; onSave: (draft: Draft) => Promise<void>;
 }) {
-  const { entry } = options;
+  const { entry, followUp } = options;
   const initialTitle = entry ? entryTitle(entry) : undefined;
   const initialNotes = entry ? entryNotes(entry) : null;
   const [kind, setKind] = useState<Kind>(options.kind ?? entry?.kind ?? 'task');
   const [reminder, setReminder] = useState(entry?.kind !== 'event' || entry.reminder_minutes !== null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [prerequisites, setPrerequisites] = useState(entry?.depends_on ?? []);
+  const [taskSearch, setTaskSearch] = useState('');
+  const fixedParent = followUp?.relation === 'next' ? followUp.parent.id : entry?.task_relation === 'next' ? entry.task_parent_id : undefined;
+  const candidates = entries.filter((item) => item.kind === 'task' && item.id !== entry?.id && item.id !== fixedParent &&
+    searchText(item.title).includes(searchText(taskSearch)));
   const last = useRef<{ data: string; id: string }>();
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -28,6 +36,16 @@ export function EntryForm({ options, domains, onSave }: {
       notes: entry && notes === initialNotes ? entry.notes : notes, domain_id: text('domain') || null,
     };
     if (kind === 'task' || kind === 'checkin') draft.day = text('day') || null;
+    if (kind === 'task') {
+      draft.task_points = text('points') ? Number(text('points')) : null;
+      draft.task_reason = text('reason') || null;
+      draft.depends_on = prerequisites.filter((id) => id !== fixedParent);
+      if (followUp) {
+        draft.task_parent_id = followUp.parent.id;
+        draft.task_relation = followUp.relation;
+        if (followUp.complete) draft.complete_parent = true;
+      }
+    }
     if (kind === 'checkin') draft.value = text('value') ? Number(text('value')) : null;
     if (kind === 'inbox' && !entry?.original_text) draft.original_text = String(form.get('original') ?? '');
     if (kind === 'watch' || kind === 'event') draft.source_url = text('source') || null;
@@ -55,11 +73,11 @@ export function EntryForm({ options, domains, onSave }: {
   return <form className="form" onSubmit={submit}>
     <fieldset disabled={busy}>
       <div className="field"><label htmlFor="entry-kind">Type</label>
-        <select id="entry-kind" value={kind} onChange={(event) => setKind(event.target.value as Kind)} disabled={!!entry?.tracking_key || !!entry?.goal_key}>
+        <select id="entry-kind" value={kind} onChange={(event) => setKind(event.target.value as Kind)} disabled={!!followUp || !!entry?.tracking_key || !!entry?.goal_key}>
           {Object.entries(kinds).map(([value, name]) => <option value={value} key={value}>{name}</option>)}
         </select>
       </div>
-      <label>Title<input data-initial-focus name="title" defaultValue={initialTitle} maxLength={200} required /></label>
+      <label>Title<input data-initial-focus={!options.focusReason ? true : undefined} name="title" defaultValue={initialTitle} maxLength={200} required /></label>
       {kind !== 'inbox' && <div className="field"><label htmlFor="entry-domain">Area</label>
         <select id="entry-domain" name="domain" defaultValue={options.domain ?? entry?.domain_id ?? ''}
           required={kind === 'resolution' || kind === 'checkin'}>
@@ -85,6 +103,30 @@ export function EntryForm({ options, domains, onSave }: {
       </label>}
       {kind === 'inbox' && !entry?.original_text && <label>Original text<textarea name="original" required maxLength={8000} /></label>}
       <label>Notes<textarea name="notes" maxLength={8000} defaultValue={initialNotes ?? ''} rows={3} /></label>
+      {kind === 'task' && <>
+        {followUp && <p className="feedback">{followUp.relation === 'next' ? 'Next step after' : 'Subtask of'} <strong>{followUp.parent.title}</strong>.
+          {followUp.complete && ' Saving also completes the parent task.'}</p>}
+        <label>Story points<select name="points" defaultValue={entry?.task_points ?? ''}>
+          <option value="">Unestimated</option>
+          {storyPoints.map((points) => <option value={points} key={points}>{points}</option>)}
+        </select></label>
+        <label>Why is it still open?<textarea data-initial-focus={options.focusReason ? true : undefined} name="reason" maxLength={2000} defaultValue={entry?.task_reason ?? ''} rows={2} /></label>
+        <details className="prerequisites-form">
+          <summary>Prerequisites ({new Set([...prerequisites, ...(fixedParent ? [fixedParent] : [])]).size})</summary>
+          {fixedParent && <p className="date-line">Required next step after {entries.find((item) => item.id === fixedParent)?.title ?? 'the parent task'}.</p>}
+          <label>Find a prerequisite<input type="search" value={taskSearch} onChange={(event) => setTaskSearch(event.target.value)} /></label>
+          <div className="prerequisite-options">
+            {candidates.length ? candidates.map((item) => <label className="inline-field" key={item.id}>
+              <input type="checkbox" checked={prerequisites.includes(item.id)} onChange={(event) => {
+                const checked = event.currentTarget.checked;
+                setPrerequisites((current) => checked ? [...current, item.id] : current.filter((id) => id !== item.id));
+              }} />
+              <span>{item.title}{item.done && <small> · Done</small>}</span>
+            </label>) : <p className="empty">No matching tasks.</p>}
+          </div>
+        </details>
+      </>}
+
     </fieldset>
     {error && <p className="feedback error" role="alert">{error}</p>}
     <button className="primary" type="submit" disabled={busy}>{busy ? 'Saving…' : 'Save'}</button>
