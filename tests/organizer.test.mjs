@@ -43,7 +43,7 @@ before(async () => {
       select current_setting('request.jwt.claim.role', true)
     $$;
   `);
-  for (const migration of ['20261225193900_organizer.sql', '20261225193914_reminders.sql', '20261226162414_organizer_google_health.sql', '20261226165838_organizer_startup_ideas.sql', '20261227210834_organizer_recovery.sql', '20261227211349_organizer_recovery_lock.sql', '20261228140729_organizer_task_workflow.sql']) {
+  for (const migration of ['20261225193900_organizer.sql', '20261225193914_reminders.sql', '20261226162414_organizer_google_health.sql', '20261226165838_organizer_startup_ideas.sql', '20261227210834_organizer_recovery.sql', '20261227211349_organizer_recovery_lock.sql', '20261228140729_organizer_task_workflow.sql', '20261228143610_organizer_journal.sql']) {
     await db.exec(await readFile(new URL(`../supabase/migrations/${migration}`, import.meta.url), 'utf8'));
   }
   await db.query("insert into auth.users values ($1,'owner@example.test',now()),($2,'other@example.test',now())", [owner, other]);
@@ -375,4 +375,40 @@ test('task chains complete atomically and enforce dependencies through the share
   assert.equal(created.task_parent_id, c.id);
   assert.equal((await organizer('search', { query: 'Workflow D' })).length, 1);
   assert.match((await write({ id: a.id, done: false })).error, /dependent/);
+});
+
+test('the journals keep the public and password-protected entries separate', async () => {
+  const ordinary = async (action, payload = {}) =>
+    (await db.query('select organizer_journal($1,$2) as data', [action, payload])).rows[0].data;
+  const protectedJournal = async (action, payload = {}) =>
+    (await db.query('select organizer_recovery($1,$2) as data', [action, payload])).rows[0].data;
+  await role('anon');
+  await assert.rejects(ordinary('list'), { code: '42501' });
+  await role('authenticated', other);
+  await assert.rejects(ordinary('list'), { code: '42501' });
+  await role('service_role');
+  await assert.rejects(ordinary('list'), { code: '42501' });
+  await role('authenticated', owner);
+  await db.exec("select set_config('request.jwt.claim.session_id', 'journal-test', false)");
+  await assert.rejects(db.exec('select * from organizer_private.journal_entries'), { code: '42501' });
+  await assert.rejects(protectedJournal('journal_list'), { code: '42501' });
+  const pub = { id: randomUUID(), day: '2026-12-28', title: 'Public fixture', body: 'A regular journal entry.' };
+  const pubSaved = await ordinary('save', pub);
+  assert.deepEqual(await ordinary('save', pub), pubSaved);
+  const credentials = await protectedJournal('unlock', { password: 'Fixture-password-123' });
+  assert.equal(credentials.status, 'unlocked');
+  const token = credentials.token;
+  const privateEntry = { ...pub, id: randomUUID(), title: 'Private fixture' };
+  const secret = await protectedJournal('journal_save', { ...privateEntry, token });
+  assert.deepEqual(await ordinary('list', { journal: 'private', token }), [pubSaved]);
+  assert.deepEqual(await protectedJournal('journal_list', { journal: 'public', token }), [secret]);
+  assert.equal(await ordinary('delete', { id: secret.id, updated_at: secret.updated_at }), true);
+  assert.deepEqual(await protectedJournal('journal_list', { token }), [secret]);
+  const edited = await protectedJournal('journal_save', { ...secret, body: 'Revised text', token });
+  assert.deepEqual(await protectedJournal('journal_save', { ...secret, body: 'Revised text', token }), edited);
+  await assert.rejects(protectedJournal('journal_save', { ...secret, body: 'Stale different text', token }), /changed/);
+  assert.equal(await protectedJournal('journal_delete', { id: edited.id, updated_at: edited.updated_at, token }), true);
+  assert.deepEqual(await protectedJournal('journal_list', { token }), []);
+  await protectedJournal('lock', { token });
+  await assert.rejects(protectedJournal('journal_list', { token }), { code: '42501' });
 });

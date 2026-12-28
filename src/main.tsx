@@ -8,6 +8,7 @@ import { Calendar, Collection, Domains, Today, calendarDate, navigation } from '
 import { HealthDashboard } from './HealthDashboard';
 import { Watchlist } from './Watchlist';
 import { Recovery } from './Recovery';
+import { Journal } from './Journal';
 import { Tasks, TaskDetails } from './Tasks';
 import { calendarEventHref, dateLabel, domainLabel, entryNotes, entryTitle, kinds, locale, sportLabels, sportOf, timeLabel, today, type Entry, type Goal, type Snapshot, type TaskRelation } from './model';
 import { entryHref, entryReturn, openEntry } from './navigation';
@@ -18,7 +19,7 @@ const StartupIdeas = lazy(() => import('./StartupIdeas').then(({ StartupIdeas })
 const readRoute = () => window.location.hash.slice(1).split('/');
 const areaSections = [
   { path: 'health', label: 'Health' }, { path: 'work', label: 'Work' }, { path: 'education', label: 'Education' },
-  { path: 'recovery', label: 'Recovery' },
+  { path: 'recovery', label: 'Recovery' }, { path: 'journal', label: 'Journal' },
 ] as const;
 const dateTime = (instant: string) => timeLabel(instant, { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
 const authError = () => new URLSearchParams(location.search).has('error') || new URLSearchParams(location.hash.slice(1)).has('error');
@@ -330,10 +331,11 @@ function App() {
   const onAdd = (options?: FormOptions) => setModal(options ?? {});
   const areaSection = areaSections.find(({ path }) => path === selected);
   const recoveryArea = page === 'domenii' && areaSection?.path === 'recovery';
+  const journalArea = page === 'domenii' && areaSection?.path === 'journal';
   const placeholderArea = areaSection && (areaSection.path === 'work' || areaSection.path === 'education') ? areaSection : undefined;
   const domain = data?.domains.find(({ id }) => id === selected)
     ?? data?.domains.find(({ key }) => key === 'sport') ?? data?.domains[0];
-  const healthArea = page === 'domenii' && !placeholderArea && !recoveryArea && (domain?.key === 'sport' || !domain);
+  const healthArea = page === 'domenii' && !placeholderArea && !recoveryArea && !journalArea && (domain?.key === 'sport' || !domain);
   const addOptions: FormOptions = page === 'azi' ? { kind: 'task', day: date.toString() }
     : page === 'calendar' ? { kind: 'event', day: calendarDate(selected, date).toString() }
     : page === 'tasks' ? { kind: 'task' }
@@ -367,7 +369,7 @@ function App() {
           <a className="search-link icon-btn" href="#cauta" aria-label="Search"><Search size={19} /></a>
           <button className="icon-btn" onClick={() => setModal('push')} aria-label="Notifications"><Bell size={20} /></button>
           <button className="icon-btn" type="button" onClick={() => setModal('account')} aria-label="Account"><CircleUserRound size={20} /></button>
-          {!recoveryArea && <button className="primary add" disabled={!data} onClick={() => onAdd(addOptions)}><Plus size={19} /> Add</button>}
+          {!recoveryArea && !journalArea && <button className="primary add" disabled={!data} onClick={() => onAdd(addOptions)}><Plus size={19} /> Add</button>}
         </div>
       </div>
     </header>
@@ -393,7 +395,8 @@ function App() {
           <StartupIdeas key={selected} id={selected} documentIndex={route[2]} />
         </Suspense>}
         {props && page !== 'startups' && <>
-          {page === 'domenii' ? recoveryArea ? <Recovery today={date} /> : placeholderArea ? <>
+          {page === 'domenii' ? journalArea ? <Journal today={date.toString()} privateJournal={route[2] === 'private'} />
+            : recoveryArea ? <Recovery today={date} /> : placeholderArea ? <>
             <header className="view-heading"><h1>{placeholderArea.label}</h1></header>
             <section className="panel"><p className="empty">This area is empty for now.</p></section>
           </> : <Domains {...props} selected={selected} newDomain={() => setModal('domain')}

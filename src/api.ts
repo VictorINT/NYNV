@@ -171,3 +171,26 @@ export const recoveryHabits = (token: string, day: string) => recovery<RecoveryH
 export const addRecoveryHabit = (token: string, id: string, name: string) => recovery<RecoveryHabit>('add', { token, id, name });
 export const saveRecoveryCheckIn = (token: string, id: string, day: string, gaveIn: boolean | null) =>
   recovery<boolean>('checkin', { token, id, day, gave_in: gaveIn });
+
+export type JournalEntry = { id: string; day: string; title: string; body: string; updated_at: string };
+export const journalPageSize = 10;
+
+async function journal<T>(action: 'list' | 'save' | 'delete', payload: object, token?: string) {
+  if (!client) throw new Error('Supabase connection is not configured.');
+  const { data, error } = token
+    ? await client.rpc('organizer_recovery', { action: `journal_${action}`, payload: { ...payload, token } })
+    : await client.rpc('organizer_journal', { action, payload });
+  if (token && error?.code === '42501') throw new RecoveryLocked('The private journal is locked.');
+  if (error?.code === 'P0001' && error.message === 'This entry changed. Reload the journal and try again.') {
+    throw new Error(error.message);
+  }
+  if (error) throw new Error('Could not complete the journal request. Try again.');
+  return data as T;
+}
+
+export const journalEntries = (page: number, token?: string) =>
+  journal<JournalEntry[]>('list', { offset: page * journalPageSize }, token);
+export const saveJournalEntry = (draft: Omit<JournalEntry, 'updated_at'> & { updated_at?: string }, token?: string) =>
+  journal<JournalEntry>('save', draft, token);
+export const deleteJournalEntry = ({ id, updated_at }: JournalEntry, token?: string) =>
+  journal<boolean>('delete', { id, updated_at }, token);
