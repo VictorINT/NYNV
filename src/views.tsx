@@ -39,6 +39,7 @@ function EntryRow({ entry, onToggle, dates, today, agenda, blocked }: {
   const lateDays = overdue ? Temporal.PlainDate.from(date!).until(Temporal.PlainDate.from(today!)).days : 0;
   const meta = sport || agenda || (today && date === today) ? '' :
     lateDays ? `${lateDays} ${lateDays === 1 ? 'day' : 'days'} overdue · Due ${dayLabel}` : dayLabel;
+  const postponements = entry.postponement_count ? `Postponed ${entry.postponement_count}×` : '';
   const time = entry.starts_at ? timeLabel(entry.starts_at) : '';
   async function toggle() {
     setBusy(true);
@@ -57,9 +58,9 @@ function EntryRow({ entry, onToggle, dates, today, agenda, blocked }: {
       openEntry(entry.id);
     }}>
       <strong className={entry.done ? 'done' : ''}>{title}</strong>
-      {(meta || time || funLabel || blocked || entry.value !== null) && <span className={`entry-meta${overdue ? ' overdue' : ''}`}>
+      {(meta || time || funLabel || blocked || postponements || entry.value !== null) && <span className={`entry-meta${overdue ? ' overdue' : ''}`}>
         {funLabel && <span className="fun-event">{funLabel}</span>}
-        {[blocked ? 'Blocked' : '', meta, time, entry.value?.toLocaleString(locale)].filter(Boolean).join(' · ')}
+        {[blocked ? 'Blocked' : '', meta, time, postponements, entry.value?.toLocaleString(locale)].filter(Boolean).join(' · ')}
       </span>}
     </a>
     {entry.reminder_at && <span className="has-reminder" title="Reminder on"><Bell size={15} aria-label="Reminder on" /></span>}
@@ -150,7 +151,10 @@ export function Today({ data, date, onToggle, onGoal }: ViewProps) {
   return <>
     <header className="view-heading today-heading">
       <div><time className="date-line" dateTime={dateKey}>{dateLabel(dateKey, { weekday: 'long', day: 'numeric', month: 'long' })}</time><h1>Today</h1></div>
-      <a className="secondary" href="#tasks">Task board</a>
+      <div className="task-actions">
+        <a className="secondary" href="#tasks">Task board</a>
+        <a className="secondary" href="#review">Weekly Review</a>
+      </div>
     </header>
     <div className="today-grid">
       <div className="today-task-stack">

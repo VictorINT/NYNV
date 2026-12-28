@@ -43,7 +43,7 @@ before(async () => {
       select current_setting('request.jwt.claim.role', true)
     $$;
   `);
-  for (const migration of ['20261225193900_organizer.sql', '20261225193914_reminders.sql', '20261226162414_organizer_google_health.sql', '20261226165838_organizer_startup_ideas.sql', '20261227210834_organizer_recovery.sql', '20261227211349_organizer_recovery_lock.sql', '20261228140729_organizer_task_workflow.sql', '20261228143610_organizer_journal.sql']) {
+  for (const migration of ['20261225193900_organizer.sql', '20261225193914_reminders.sql', '20261226162414_organizer_google_health.sql', '20261226165838_organizer_startup_ideas.sql', '20261227210834_organizer_recovery.sql', '20261227211349_organizer_recovery_lock.sql', '20261228140729_organizer_task_workflow.sql', '20261228143610_organizer_journal.sql', '20261228151348_organizer_weekly_review.sql']) {
     await db.exec(await readFile(new URL(`../supabase/migrations/${migration}`, import.meta.url), 'utf8'));
   }
   await db.query("insert into auth.users values ($1,'owner@example.test',now()),($2,'other@example.test',now())", [owner, other]);
@@ -411,4 +411,45 @@ test('the journals keep the public and password-protected entries separate', asy
   assert.deepEqual(await protectedJournal('journal_list', { token }), []);
   await protectedJournal('lock', { token });
   await assert.rejects(protectedJournal('journal_list', { token }), { code: '42501' });
+});
+
+test('weekly review records deadline changes once and stores ordered owner-only priorities', async () => {
+  const review = async (action, payload = {}) =>
+    (await db.query('select organizer_review($1,$2) as data', [action, payload])).rows[0].data;
+  await role('anon');
+  await assert.rejects(review('read'), { code: '42501' });
+  await role('authenticated', other);
+  await assert.rejects(review('read'), { code: '42501' });
+  await role('authenticated', owner);
+  const { week } = (await db.query("select date_trunc('week', now() at time zone 'Europe/Bucharest')::date::text as week")).rows[0];
+  const write = async (item) => {
+    const [result] = await organizer('save', { items: [{ request_id: randomUUID(), ...item }] });
+    assert.ok(result.entry, result.error);
+    return result.entry;
+  };
+  const task = await write({ kind: 'task', title: 'Review fixture', day: '2027-01-04', task_points: 3 });
+  const undated = await write({ kind: 'task', title: 'Review supporting task' });
+  const third = await write({ kind: 'task', title: 'Third priority' });
+  assert.equal((await write({ id: task.id, day: '2027-01-03' })).postponement_count, 0);
+  const postpone = { id: task.id, day: '2027-01-07', request_id: randomUUID(), postponement_reason: 'Waiting for feedback' };
+  const moved = await write(postpone);
+  assert.equal(moved.postponement_count, 1);
+  assert.deepEqual(await write(postpone), moved);
+  assert.equal((await write({ id: task.id, day: null, postponement_reason: 'Date to be confirmed' })).postponement_count, 2);
+  assert.equal((await write({ id: undated.id, day: '2027-01-04' })).postponement_count, 0);
+  const history = await review('history', { task_id: task.id });
+  assert.equal(history.length, 2);
+  assert.equal(history[0].next_day, null);
+  assert.equal(history[1].previous_day, '2027-01-03');
+  assert.equal(history[1].reason, 'Waiting for feedback');
+  assert.equal((await review('read', { week })).postponed.filter((event) => event.task_id === task.id).length, 2);
+  assert.ok((await write({ id: task.id, done: true })).task_completed_at);
+  assert.equal((await write({ id: task.id, done: false })).task_completed_at, null);
+
+  const priorities = [third.id, task.id, undated.id];
+  assert.deepEqual(await review('save_priorities', { week, task_ids: priorities }), priorities);
+  assert.deepEqual((await review('read', { week })).priorities, priorities);
+  await assert.rejects(review('save_priorities', { week, task_ids: [...priorities, randomUUID()] }), /up to three/);
+  await assert.rejects(review('save_priorities', { week, task_ids: [task.id, task.id] }), /distinct tasks/);
+  await assert.rejects(review('save_priorities', { week, task_ids: [randomUUID()] }), /distinct tasks/);
 });

@@ -16,6 +16,7 @@ export type Entry = {
   domain_id: string | null; day: string | null; starts_at: string | null; source_url: string | null;
   reminder_minutes: number | null; reminder_at: string | null; tracking_key: string | null;
   task_points?: number | null; task_reason?: string | null;
+  task_completed_at?: string | null; postponement_count?: number;
   task_parent_id?: string | null; task_relation?: TaskRelation | null; depends_on?: string[];
   done: boolean; goal_key: Goal | null; value: number | null; created_at: string;
 };
@@ -29,7 +30,7 @@ export type HealthReport = {
 export type Draft = Partial<Pick<Entry, 'id' | 'title' | 'kind' | 'notes' | 'original_text' | 'domain_id' |
   'day' | 'starts_at' | 'source_url' | 'reminder_minutes' | 'done' | 'value' |
   'task_points' | 'task_reason' | 'task_parent_id' | 'task_relation' | 'depends_on'>> & {
-    request_id: string; complete_parent?: boolean;
+    request_id: string; complete_parent?: boolean; postponement_reason?: string;
   };
 
 export function openDependencies(entry: Entry, entries: Entry[]) {

@@ -194,3 +194,21 @@ export const saveJournalEntry = (draft: Omit<JournalEntry, 'updated_at'> & { upd
   journal<JournalEntry>('save', draft, token);
 export const deleteJournalEntry = ({ id, updated_at }: JournalEntry, token?: string) =>
   journal<boolean>('delete', { id, updated_at }, token);
+
+export type TaskPostponement = {
+  task_id: string; title?: string; previous_day: string; next_day: string | null;
+  reason: string | null; changed_at: string;
+};
+type WeeklyReport = { postponed: TaskPostponement[]; priorities: string[] };
+
+async function review<T>(action: string, payload: object) {
+  if (!client) throw new Error('Supabase connection is not configured.');
+  const { data, error } = await client.rpc('organizer_review', { action, payload });
+  if (error) throw new Error('Could not update the review. Try again.');
+  return data as T;
+}
+
+export const weeklyReview = (week: string) => review<WeeklyReport>('read', { week });
+export const saveWeeklyPriorities = (week: string, taskIds: string[]) =>
+  review<string[]>('save_priorities', { week, task_ids: taskIds });
+export const taskPostponements = (taskId: string) => review<TaskPostponement[]>('history', { task_id: taskId });

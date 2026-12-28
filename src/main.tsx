@@ -10,7 +10,8 @@ import { Watchlist } from './Watchlist';
 import { Recovery } from './Recovery';
 import { Journal } from './Journal';
 import { Tasks, TaskDetails } from './Tasks';
-import { calendarEventHref, dateLabel, domainLabel, entryNotes, entryTitle, kinds, locale, sportLabels, sportOf, timeLabel, today, type Entry, type Goal, type Snapshot, type TaskRelation } from './model';
+import { WeeklyReview } from './WeeklyReview';
+import { calendarEventHref, dateLabel, domainLabel, entryNotes, entryTitle, kinds, locale, sportLabels, sportOf, timeLabel, today, weekOf, type Entry, type Goal, type Snapshot, type TaskRelation } from './model';
 import { entryHref, entryReturn, openEntry } from './navigation';
 import './style.css';
 
@@ -325,9 +326,10 @@ function App() {
     </main>
   </div>;
 
-  const page = navigation.some(({ path }) => path === route[0]) || route[0] === 'cauta' || route[0] === 'intrare' || route[0] === 'tasks'
+  const page = navigation.some(({ path }) => path === route[0]) || route[0] === 'cauta' || route[0] === 'intrare' || route[0] === 'tasks' || route[0] === 'review'
     ? route[0] : 'azi';
   const selected = route[1] || '';
+  const reviewWeek = page === 'review' ? weekOf(calendarDate(selected, date))[0] : undefined;
   const onAdd = (options?: FormOptions) => setModal(options ?? {});
   const areaSection = areaSections.find(({ path }) => path === selected);
   const recoveryArea = page === 'domenii' && areaSection?.path === 'recovery';
@@ -338,7 +340,7 @@ function App() {
   const healthArea = page === 'domenii' && !placeholderArea && !recoveryArea && !journalArea && (domain?.key === 'sport' || !domain);
   const addOptions: FormOptions = page === 'azi' ? { kind: 'task', day: date.toString() }
     : page === 'calendar' ? { kind: 'event', day: calendarDate(selected, date).toString() }
-    : page === 'tasks' ? { kind: 'task' }
+    : page === 'tasks' || page === 'review' ? { kind: 'task' }
     : page === 'inbox' ? { kind: 'inbox' }
     : page === 'de-vazut' ? { kind: 'watch' }
     : page === 'domenii' && !placeholderArea ? { domain: domain?.id }
@@ -404,6 +406,7 @@ function App() {
             : page === 'calendar' ? <Calendar {...props} selected={selected} />
             : page === 'inbox' ? <Collection title="Inbox" entries={data.entries.filter((item) => item.kind === 'inbox')} onToggle={onToggle} />
             : page === 'de-vazut' ? <Watchlist entries={data.entries} onToggle={onToggle} />
+            : reviewWeek ? <WeeklyReview key={reviewWeek.toString()} entries={data.entries} week={reviewWeek} today={date} />
             : page === 'tasks' ? <Tasks entries={data.entries} />
             : page === 'cauta' ? <Collection title="Search" entries={data.entries} onToggle={onToggle} query={query} onQuery={setQuery} />
             : page === 'intrare' ? <EntryDetail entry={entry} data={data} onEdit={() => entry && onAdd({ entry })}

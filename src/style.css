@@ -426,3 +426,31 @@ dialog::backdrop { background: #101014d9; }
 .journal-body { max-width: 70ch; white-space: pre-wrap; overflow-wrap: anywhere; margin: 14px 0; }
 .journal-confirm { border-top: 1px solid var(--line); padding-top: 10px; }
 .journal-delete { color: var(--overdue); }
+
+.review-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, .8fr); gap: 18px; align-items: start; }
+.review-stack, .review-plan { display: grid; gap: 14px; align-content: start; }
+.review-period { margin-top: 5px; }
+.review-section .section-head { margin-bottom: 8px; }
+.review-entries { margin-top: 7px; }
+.review-entries li { display: grid; gap: 3px; padding: 9px 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+.review-entries li a, .review-priority-list a { font-weight: 650; }
+.review-task-line { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 5px 12px; }
+.review-section .text-button { display: inline-flex; }
+.review-selected { color: var(--accent); margin-top: 6px; }
+.review-search { max-width: none; margin: 0; }
+.review-options { display: grid; gap: 6px; max-height: 235px; overflow-y: auto; }
+.review-options:empty { display: none; }
+.review-options button { justify-content: flex-start; text-align: left; overflow-wrap: anywhere; }
+.review-plan > .primary { justify-self: start; }
+.review-priority-list { display: grid; gap: 6px; margin: 0; padding-inline-start: 23px; }
+.review-priority-list li { padding-inline-start: 5px; overflow-wrap: anywhere; }
+.review-priority-list li::marker { color: var(--accent); }
+.review-priority-list .text-button { margin-inline-start: 7px; }
+.task-postponements { border-block: 1px solid var(--line); padding: 8px 0; margin: 12px 0; }
+.task-postponements summary { cursor: pointer; color: var(--accent); padding: 6px 0; }
+.task-postponements .review-entries p { white-space: pre-wrap; }
+.review-entries .next-action { grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 10px; }
+@media (max-width: 760px) {
+  .review-grid { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+  .review-grid .panel { padding: 16px; }
+}

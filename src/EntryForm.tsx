@@ -13,6 +13,9 @@ export function EntryForm({ options, domains, entries, onSave }: {
   const initialTitle = entry ? entryTitle(entry) : undefined;
   const initialNotes = entry ? entryNotes(entry) : null;
   const [kind, setKind] = useState<Kind>(options.kind ?? entry?.kind ?? 'task');
+  const [due, setDue] = useState(entry?.day ?? options.day ?? '');
+  const postponing = kind === 'task' && entry?.kind === 'task' && !entry.done && !!entry.day &&
+    (!due || due > entry.day);
   const [reminder, setReminder] = useState(entry?.kind !== 'event' || entry.reminder_minutes !== null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -37,6 +40,11 @@ export function EntryForm({ options, domains, entries, onSave }: {
     };
     if (kind === 'task' || kind === 'checkin') draft.day = text('day') || null;
     if (kind === 'task') {
+      if (postponing) {
+        const reason = text('postponement-reason');
+        if (!reason) return setError('Enter why you’re moving the deadline.');
+        draft.postponement_reason = reason;
+      }
       draft.task_points = text('points') ? Number(text('points')) : null;
       draft.task_reason = text('reason') || null;
       draft.depends_on = prerequisites.filter((id) => id !== fixedParent);
@@ -85,7 +93,10 @@ export function EntryForm({ options, domains, entries, onSave }: {
           {domains.map((domain) => <option value={domain.id} key={domain.id}>{domainLabel(domain)}</option>)}
         </select>
       </div>}
-      {kind === 'task' && <label>Due date<input name="day" type="date" defaultValue={entry?.day ?? options.day} /></label>}
+      {kind === 'task' && <label>Due date<input name="day" type="date" value={due}
+        onChange={(event) => setDue(event.currentTarget.value)} /></label>}
+      {postponing && <label>Reason for postponing<textarea name="postponement-reason" maxLength={2000}
+        required rows={2} defaultValue={entry?.task_reason ?? ''} /></label>}
       {kind === 'event' && <>
         <label>Start date and time (Bucharest)<input name="start" type="datetime-local" required
           defaultValue={entry?.starts_at ? asInput(entry.starts_at) : options.day ? options.day + 'T18:00' : ''} /></label>
