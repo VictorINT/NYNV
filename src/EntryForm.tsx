@@ -14,8 +14,9 @@ export function EntryForm({ options, domains, entries, onSave }: {
   const initialNotes = entry ? entryNotes(entry) : null;
   const [kind, setKind] = useState<Kind>(options.kind ?? entry?.kind ?? 'task');
   const [due, setDue] = useState(entry?.day ?? options.day ?? '');
+  const [noDeadline, setNoDeadline] = useState(!due);
   const postponing = kind === 'task' && entry?.kind === 'task' && !entry.done && !!entry.day &&
-    (!due || due > entry.day);
+    (noDeadline || due > entry.day);
   const [reminder, setReminder] = useState(entry?.kind !== 'event' || entry.reminder_minutes !== null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -38,11 +39,12 @@ export function EntryForm({ options, domains, entries, onSave }: {
       id: entry?.id, kind, title: entry && title === initialTitle ? entry.title : title,
       notes: entry && notes === initialNotes ? entry.notes : notes, domain_id: text('domain') || null,
     };
-    if (kind === 'task' || kind === 'checkin') draft.day = text('day') || null;
+    if (kind === 'checkin') draft.day = text('day') || null;
     if (kind === 'task') {
+      draft.day = noDeadline ? null : due;
       if (postponing) {
         const reason = text('postponement-reason');
-        if (!reason) return setError('Enter why you’re moving the deadline.');
+        if (!reason) return setError('Enter why you’re changing the deadline.');
         draft.postponement_reason = reason;
       }
       draft.task_points = text('points') ? Number(text('points')) : null;
@@ -93,8 +95,12 @@ export function EntryForm({ options, domains, entries, onSave }: {
           {domains.map((domain) => <option value={domain.id} key={domain.id}>{domainLabel(domain)}</option>)}
         </select>
       </div>}
-      {kind === 'task' && <label>Due date<input name="day" type="date" value={due}
-        onChange={(event) => setDue(event.currentTarget.value)} /></label>}
+      {kind === 'task' && <>
+        <label className="inline-field"><input type="checkbox" checked={noDeadline}
+          onChange={(event) => setNoDeadline(event.currentTarget.checked)} /> No deadline</label>
+        {!noDeadline && <label>Due date<input type="date" value={due} required
+          onChange={(event) => setDue(event.currentTarget.value)} /></label>}
+      </>}
       {postponing && <label>Reason for postponing<textarea name="postponement-reason" maxLength={2000}
         required rows={2} defaultValue={entry?.task_reason ?? ''} /></label>}
       {kind === 'event' && <>

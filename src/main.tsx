@@ -227,7 +227,8 @@ function EntryDetail({ entry, data, onEdit, onToggle, onFollowUp, onLogReason }:
       </header>
       <section className="panel detail-body">
         <dl>
-          {entry.day && <div><dt>{entry.kind === 'task' ? 'Due date' : 'Date'}</dt><dd>{dateLabel(entry.day)}</dd></div>}
+          {(entry.day || entry.kind === 'task') && <div><dt>{entry.kind === 'task' ? 'Due date' : 'Date'}</dt>
+            <dd>{entry.day ? dateLabel(entry.day) : 'No deadline'}</dd></div>}
           {entry.starts_at && <div><dt>Starts</dt><dd>{dateTime(entry.starts_at)} · Bucharest</dd></div>}
           {entry.kind === 'event' &&
             <div><dt>Reminder</dt><dd>{entry.reminder_at ? dateTime(entry.reminder_at) + ` (${entry.reminder_minutes} min before)` : 'Off'}</dd></div>}

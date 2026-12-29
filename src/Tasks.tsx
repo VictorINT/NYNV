@@ -140,7 +140,7 @@ export function Tasks({ entries }: { entries: Entry[] }) {
           <TaskLink task={task} />
         </div>
         <span className="date-line">{[
-          task.day && `Due ${dateLabel(task.day, { day: 'numeric', month: 'short' })}`,
+          task.day ? `Due ${dateLabel(task.day, { day: 'numeric', month: 'short' })}` : 'No deadline',
           task.task_points && `${task.task_points} pts`,
         ].filter(Boolean).join(' · ')}</span>
       </li>)}</ul> : <p className="empty">No linked tasks are ready.</p>}
@@ -166,7 +166,7 @@ export function Tasks({ entries }: { entries: Entry[] }) {
         <div className="section-head"><h2><Icon size={18} aria-hidden="true" />{name}</h2><span className="task-points">{column.length}</span></div>
         {column.length ? <ul className="entries">{column.map((task) => <li className="task-card" key={task.id}>
           <div className="task-card-title"><TaskLink task={task} />{task.task_points && <span className="task-points">{task.task_points} pts</span>}</div>
-          {task.day && <p className="date-line">Due {dateLabel(task.day, { day: 'numeric', month: 'short' })}</p>}
+          <p className="date-line">{task.day ? `Due ${dateLabel(task.day, { day: 'numeric', month: 'short' })}` : 'No deadline'}</p>
           {!!task.postponement_count && <p className="date-line overdue">Postponed {task.postponement_count}×</p>}
           {task.task_reason && !task.done && <p className="task-card-reason">{task.task_reason}</p>}
           {!!blocked.get(task.id)?.length && <p className="task-blocked"><ArrowRight size={14} aria-hidden="true" />
