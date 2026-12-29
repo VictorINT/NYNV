@@ -42,6 +42,7 @@ export function EntryForm({ options, domains, entries, onSave }: {
     if (kind === 'checkin') draft.day = text('day') || null;
     if (kind === 'task') {
       draft.day = noDeadline ? null : due;
+      draft.task_urgent = form.has('urgent');
       if (postponing) {
         const reason = text('postponement-reason');
         if (!reason) return setError('Enter why you’re changing the deadline.');
@@ -100,6 +101,7 @@ export function EntryForm({ options, domains, entries, onSave }: {
           onChange={(event) => setNoDeadline(event.currentTarget.checked)} /> No deadline</label>
         {!noDeadline && <label>Due date<input type="date" value={due} required
           onChange={(event) => setDue(event.currentTarget.value)} /></label>}
+        <label className="inline-field"><input type="checkbox" name="urgent" defaultChecked={entry?.task_urgent} /> Mark as urgent</label>
       </>}
       {postponing && <label>Reason for postponing<textarea name="postponement-reason" maxLength={2000}
         required rows={2} defaultValue={entry?.task_reason ?? ''} /></label>}

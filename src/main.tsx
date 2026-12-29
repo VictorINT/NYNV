@@ -227,6 +227,7 @@ function EntryDetail({ entry, data, onEdit, onToggle, onFollowUp, onLogReason }:
       </header>
       <section className="panel detail-body">
         <dl>
+          {entry.task_urgent && <div><dt>Priority</dt><dd><span className="urgent-badge">Urgent</span></dd></div>}
           {(entry.day || entry.kind === 'task') && <div><dt>{entry.kind === 'task' ? 'Due date' : 'Date'}</dt>
             <dd>{entry.day ? dateLabel(entry.day) : 'No deadline'}</dd></div>}
           {entry.starts_at && <div><dt>Starts</dt><dd>{dateTime(entry.starts_at)} · Bucharest</dd></div>}

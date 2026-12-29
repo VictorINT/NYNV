@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { ArrowRight, Check, GitBranch, ListTodo, LockKeyhole } from 'lucide-react';
-import { dateLabel, openDependencies, searchText, type Entry, type TaskRelation } from './model';
+import { dateLabel, openDependencies, searchText, urgentFirst, type Entry, type TaskRelation } from './model';
 import { entryHref, openEntry } from './navigation';
 import { TaskHistory } from './WeeklyReview';
 
@@ -74,6 +74,8 @@ function TaskChain({ root, childrenByParent, tasks }: {
 
 function nextActions(tasks: Entry[], blocked: Map<string, string[]>) {
   const oldestFirst = (a: Entry, b: Entry) => a.created_at.localeCompare(b.created_at) || a.id.localeCompare(b.id);
+  const actionOrder = (a: Entry, b: Entry) => urgentFirst(a, b) ||
+    (a.day ?? '9999-12-31').localeCompare(b.day ?? '9999-12-31') || oldestFirst(a, b);
   const byId = new Map(tasks.map((task) => [task.id, task]));
   const links = new Map(tasks.map((task) => [task.id, new Set<string>()]));
   for (const task of tasks) {
@@ -98,12 +100,12 @@ function nextActions(tasks: Entry[], blocked: Map<string, string[]>) {
       pending.push(...links.get(id)!);
     }
     const ready = chain.filter((item) => !item.done && !blocked.get(item.id)?.length)
-      .sort((a, b) => (a.day ?? '9999-12-31').localeCompare(b.day ?? '9999-12-31') || oldestFirst(a, b))[0];
+      .sort(actionOrder)[0];
     if (!ready) continue;
     const root = chain.filter((item) => !item.task_parent_id && !item.depends_on?.length).sort(oldestFirst)[0] ?? task;
     actions.push({ root, task: ready });
   }
-  return actions.sort((a, b) => (a.task.day ?? '9999-12-31').localeCompare(b.task.day ?? '9999-12-31') || oldestFirst(a.task, b.task));
+  return actions.sort((a, b) => actionOrder(a.task, b.task));
 }
 
 export function Tasks({ entries }: { entries: Entry[] }) {
@@ -120,8 +122,8 @@ export function Tasks({ entries }: { entries: Entry[] }) {
   const dependencyRows = tasks.filter((task) => task.depends_on?.length);
   const actions = view === 'next' ? nextActions(tasks, blocked) : [];
   const columns = [
-    { name: 'Ready', icon: ListTodo, tasks: visible.filter((task) => !task.done && !blocked.get(task.id)?.length) },
-    { name: 'Blocked', icon: LockKeyhole, tasks: visible.filter((task) => !task.done && blocked.get(task.id)?.length) },
+    { name: 'Ready', icon: ListTodo, tasks: visible.filter((task) => !task.done && !blocked.get(task.id)?.length).sort(urgentFirst) },
+    { name: 'Blocked', icon: LockKeyhole, tasks: visible.filter((task) => !task.done && blocked.get(task.id)?.length).sort(urgentFirst) },
     { name: 'Done', icon: Check, tasks: visible.filter((task) => task.done) },
   ];
   return <>
@@ -138,6 +140,7 @@ export function Tasks({ entries }: { entries: Entry[] }) {
         <div>
           {root.id !== task.id && <p className="date-line">{root.title}</p>}
           <TaskLink task={task} />
+          {task.task_urgent && <span className="urgent-badge">Urgent</span>}
         </div>
         <span className="date-line">{[
           task.day ? `Due ${dateLabel(task.day, { day: 'numeric', month: 'short' })}` : 'No deadline',
@@ -166,6 +169,7 @@ export function Tasks({ entries }: { entries: Entry[] }) {
         <div className="section-head"><h2><Icon size={18} aria-hidden="true" />{name}</h2><span className="task-points">{column.length}</span></div>
         {column.length ? <ul className="entries">{column.map((task) => <li className="task-card" key={task.id}>
           <div className="task-card-title"><TaskLink task={task} />{task.task_points && <span className="task-points">{task.task_points} pts</span>}</div>
+          {task.task_urgent && !task.done && <span className="urgent-badge">Urgent</span>}
           <p className="date-line">{task.day ? `Due ${dateLabel(task.day, { day: 'numeric', month: 'short' })}` : 'No deadline'}</p>
           {!!task.postponement_count && <p className="date-line overdue">Postponed {task.postponement_count}×</p>}
           {task.task_reason && !task.done && <p className="task-card-reason">{task.task_reason}</p>}

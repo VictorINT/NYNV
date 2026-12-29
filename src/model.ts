@@ -15,7 +15,7 @@ export type Entry = {
   id: string; kind: Kind; title: string; notes: string | null; original_text: string | null;
   domain_id: string | null; day: string | null; starts_at: string | null; source_url: string | null;
   reminder_minutes: number | null; reminder_at: string | null; tracking_key: string | null;
-  task_points?: number | null; task_reason?: string | null;
+  task_points?: number | null; task_reason?: string | null; task_urgent?: boolean;
   task_completed_at?: string | null; postponement_count?: number;
   task_parent_id?: string | null; task_relation?: TaskRelation | null; depends_on?: string[];
   done: boolean; goal_key: Goal | null; value: number | null; created_at: string;
@@ -29,7 +29,7 @@ export type HealthReport = {
 } | { status: 'unconfigured' | 'disconnected' | 'expired' };
 export type Draft = Partial<Pick<Entry, 'id' | 'title' | 'kind' | 'notes' | 'original_text' | 'domain_id' |
   'day' | 'starts_at' | 'source_url' | 'reminder_minutes' | 'done' | 'value' |
-  'task_points' | 'task_reason' | 'task_parent_id' | 'task_relation' | 'depends_on'>> & {
+  'task_points' | 'task_reason' | 'task_urgent' | 'task_parent_id' | 'task_relation' | 'depends_on'>> & {
     request_id: string; complete_parent?: boolean; postponement_reason?: string;
   };
 
@@ -101,6 +101,10 @@ export function timeLabel(instant: string, options: Intl.DateTimeFormatOptions =
 
 export function orderScheduled(a: Entry, b: Entry) {
   return (a.starts_at ?? a.day ?? '').localeCompare(b.starts_at ?? b.day ?? '');
+}
+
+export function urgentFirst(a: Entry, b: Entry) {
+  return Number(!!b.task_urgent) - Number(!!a.task_urgent);
 }
 
 export function searchText(input: string) {

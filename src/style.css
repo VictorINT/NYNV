@@ -118,6 +118,9 @@ h3 { font-size: .9375rem; font-weight: 650; }
 .entry-link strong { font-size: .9375rem; font-weight: 630; }
 .entry-link:hover strong { text-decoration: underline; }
 .entry-meta { color: var(--muted); font-size: .875rem; }
+.urgent-badge { display: inline-block; width: fit-content; padding: 1px 7px; border: 1px solid var(--overdue-line); border-radius: 6px; color: var(--overdue); font-size: .75rem; font-weight: 650; }
+.entry-meta .urgent-badge { margin-inline-end: 6px; }
+.next-action .urgent-badge { margin-inline: 6px 0; }
 .overdue { color: var(--overdue); }
 .fun-event { display: inline-block; margin-inline-end: 7px; color: var(--fun); font-weight: 600; }
 .entry-icon, .task-toggle, .agenda-date { display: grid; place-items: center; flex-shrink: 0; color: var(--muted); }

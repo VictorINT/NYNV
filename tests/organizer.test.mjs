@@ -43,7 +43,7 @@ before(async () => {
       select current_setting('request.jwt.claim.role', true)
     $$;
   `);
-  for (const migration of ['20261225193900_organizer.sql', '20261225193914_reminders.sql', '20261226162414_organizer_google_health.sql', '20261226165838_organizer_startup_ideas.sql', '20261227210834_organizer_recovery.sql', '20261227211349_organizer_recovery_lock.sql', '20261228140729_organizer_task_workflow.sql', '20261228143610_organizer_journal.sql', '20261228151348_organizer_weekly_review.sql']) {
+  for (const migration of ['20261225193900_organizer.sql', '20261225193914_reminders.sql', '20261226162414_organizer_google_health.sql', '20261226165838_organizer_startup_ideas.sql', '20261227210834_organizer_recovery.sql', '20261227211349_organizer_recovery_lock.sql', '20261228140729_organizer_task_workflow.sql', '20261228143610_organizer_journal.sql', '20261228151348_organizer_weekly_review.sql', '20261229214241_organizer_task_urgency.sql']) {
     await db.exec(await readFile(new URL(`../supabase/migrations/${migration}`, import.meta.url), 'utf8'));
   }
   await db.query("insert into auth.users values ($1,'owner@example.test',now()),($2,'other@example.test',now())", [owner, other]);
@@ -452,4 +452,31 @@ test('weekly review records deadline changes once and stores ordered owner-only 
   await assert.rejects(review('save_priorities', { week, task_ids: [...priorities, randomUUID()] }), /up to three/);
   await assert.rejects(review('save_priorities', { week, task_ids: [task.id, task.id] }), /distinct tasks/);
   await assert.rejects(review('save_priorities', { week, task_ids: [randomUUID()] }), /distinct tasks/);
+});
+
+test('task urgency works without a date and respects the shared write path', async () => {
+  await role('authenticated', owner);
+  const write = async (item) => (await organizer('save', { items: [{ request_id: randomUUID(), ...item }] }))[0];
+  const ordinary = await write({ kind: 'task', title: 'Normal urgency' });
+  assert.equal(ordinary.entry.task_urgent, false);
+  const input = { kind: 'task', title: 'Urgent fixture', task_urgent: true, request_id: randomUUID() };
+  const created = await write(input);
+  assert.ok(created.entry, created.error);
+  const { id } = created.entry;
+  assert.equal(created.entry.day, null);
+  assert.equal(created.entry.task_urgent, true);
+  assert.deepEqual(await write(input), created);
+  assert.equal((await write({ id, notes: 'Updated notes' })).entry.task_urgent, true);
+  assert.equal((await write({ id, day: '2027-01-03' })).entry.task_urgent, true);
+  const moved = await write({ id, day: null, task_urgent: false, postponement_reason: 'Date no longer relevant' });
+  assert.equal(moved.entry.task_urgent, false);
+  assert.equal(moved.entry.postponement_count, 1);
+  assert.match((await write({ id, task_urgent: 'true' })).error, /whether the task is urgent/);
+  assert.match((await write({ kind: 'watch', title: 'Invalid urgency', task_urgent: true })).error, /only available for tasks/);
+  assert.deepEqual(await organizer('search', { query: 'Invalid urgency' }), []);
+  assert.equal((await write({ id, task_urgent: true })).entry.task_urgent, true);
+  const converted = await write({ id, kind: 'watch' });
+  assert.equal(converted.entry.kind, 'watch');
+  assert.equal(Object.hasOwn(converted.entry, 'task_urgent'), false);
+  assert.equal((await write({ id, kind: 'task' })).entry.task_urgent, false);
 });

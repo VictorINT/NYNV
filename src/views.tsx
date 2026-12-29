@@ -4,7 +4,7 @@ import {
   Activity, ArrowLeft, ArrowRight, Bell, CalendarDays, Check, Circle, Clapperboard,
   Dumbbell, Flag, Inbox, Layers3, Leaf, Lightbulb, Minus, Plus, Search, Sun,
 } from 'lucide-react';
-import { dateLabel, dateOf, domainLabel, entryNotes, entryTitle, kinds, locale, openDependencies, orderScheduled, searchText, sportLabels, sportOf, timeLabel, weekOf, type Entry, type Goal, type Snapshot } from './model';
+import { dateLabel, dateOf, domainLabel, entryNotes, entryTitle, kinds, locale, openDependencies, orderScheduled, searchText, sportLabels, sportOf, timeLabel, urgentFirst, weekOf, type Entry, type Goal, type Snapshot } from './model';
 import type { FormOptions } from './EntryForm';
 import { entryHref, openEntry } from './navigation';
 
@@ -40,6 +40,7 @@ function EntryRow({ entry, onToggle, dates, today, agenda, blocked }: {
   const meta = sport || agenda || (today && date === today) ? '' :
     lateDays ? `${lateDays} ${lateDays === 1 ? 'day' : 'days'} overdue · Due ${dayLabel}` : dayLabel;
   const postponements = entry.postponement_count ? `Postponed ${entry.postponement_count}×` : '';
+  const urgent = entry.kind === 'task' && !entry.done && entry.task_urgent;
   const time = entry.starts_at ? timeLabel(entry.starts_at) : '';
   async function toggle() {
     setBusy(true);
@@ -58,7 +59,8 @@ function EntryRow({ entry, onToggle, dates, today, agenda, blocked }: {
       openEntry(entry.id);
     }}>
       <strong className={entry.done ? 'done' : ''}>{title}</strong>
-      {(meta || time || funLabel || blocked || postponements || entry.value !== null) && <span className={`entry-meta${overdue ? ' overdue' : ''}`}>
+      {(urgent || meta || time || funLabel || blocked || postponements || entry.value !== null) && <span className={`entry-meta${overdue ? ' overdue' : ''}`}>
+        {urgent && <span className="urgent-badge">Urgent</span>}
         {funLabel && <span className="fun-event">{funLabel}</span>}
         {[blocked ? 'Blocked' : '', meta, time, postponements, entry.value?.toLocaleString(locale)].filter(Boolean).join(' · ')}
       </span>}
@@ -142,9 +144,9 @@ export function Today({ data, date, onToggle, onGoal }: ViewProps) {
   const dateKey = date.toString();
   const week = weekOf(date);
   const overdue = data.entries.filter((entry) => entry.kind === 'task' && entry.day && entry.day < dateKey && !entry.done)
-    .sort(orderScheduled);
+    .sort((a, b) => urgentFirst(a, b) || orderScheduled(a, b));
   const tasks = data.entries.filter((entry) => entry.kind === 'task' && entry.day === dateKey)
-    .sort((a, b) => Number(a.done) - Number(b.done) || orderScheduled(a, b));
+    .sort((a, b) => Number(a.done) - Number(b.done) || urgentFirst(a, b) || orderScheduled(a, b));
   const upcoming = data.entries.filter((entry) => entry.starts_at && Date.parse(entry.starts_at) >= Date.now())
     .sort(orderScheduled).slice(0, 4);
   const openTasks = tasks.filter((entry) => !entry.done).length;
