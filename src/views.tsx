@@ -156,6 +156,7 @@ export function Today({ data, date, onToggle, onGoal }: ViewProps) {
       <div className="task-actions">
         <a className="secondary" href="#tasks">Task board</a>
         <a className="secondary" href="#review">Weekly Review</a>
+        <a className="secondary" href="#year">2027 Overview</a>
       </div>
     </header>
     <div className="today-grid">

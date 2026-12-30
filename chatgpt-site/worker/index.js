@@ -8,7 +8,7 @@ const object = (properties = {}, required = []) => ({ type: 'object', additional
 const key = { type: 'string', pattern: '^[a-z0-9][a-z0-9:_.-]{0,199}$' };
 const requestId = { ...uuid, description: 'UUID nou pentru fiecare modificare. Refolosește-l doar pentru reîncercarea unei cereri identice.' };
 const editableFields = {
-  kind, title: text(200), domain_id: nullable(uuid), notes: nullable(text(8000)),
+  kind, title: text(200), domain_id: { ...nullable(uuid), description: 'ID din lista_domenii. Obligatoriu pentru rezoluții și check-in.' }, notes: nullable(text(8000)),
   day: { type: ['string', 'null'], format: 'date', description: 'Data locală Europe/Bucharest. Pentru un task, null elimină termenul.' },
   starts_at: dateTime, source_url: nullable(source), value: { type: ['number', 'null'], minimum: -1000000, maximum: 1000000 },
   reminder_minutes: { type: ['integer', 'null'], minimum: 0, maximum: 10080, description: 'Minute înaintea evenimentului. null dezactivează reminderul.' },
@@ -57,7 +57,7 @@ export const tools = [
   },
   {
     name: 'salveaza_intrari', title: 'Salvează intrări',
-    description: 'Salvează 1–20 de intrări din același mesaj. Consultă lista domeniilor când e cazul. Când clasificarea este ambiguă, folosește tipul inbox și păstrează formularea exactă în original_text. Pentru documentare, filme și alte lucruri de văzut, folosește watch. Pentru checkin sunt necesare un domeniu, o dată și o valoare numerică sau notițe. Pentru rezoluții este necesar un domeniu. Un eveniment cere ora cu offset. Confirmă doar intrările returnate cu succes și include linkurile. Menționează separat orice intrare care nu s-a salvat.',
+    description: 'Salvează 1–20 de intrări din același mesaj. Pentru o rezoluție de an nou sau un obiectiv pe care utilizatorul vrea să îl vadă în 2027 Overview, folosește kind=resolution, titlul stabilit, notițele relevante și un domain_id din lista_domenii. Dacă domeniul nu este clar, întreabă utilizatorul. Pentru editarea unei rezoluții existente, caută cu kind=resolution și folosește modifica_intrare. Când altă clasificare este ambiguă, folosește inbox și păstrează formularea exactă în original_text. Pentru lucruri de văzut folosește watch. Un checkin cere domeniu, dată și o valoare numerică sau notițe. Un eveniment cere ora cu offset. Confirmă doar intrările salvate și include linkurile. Indică orice eroare de salvare.',
     inputSchema: object({ items: { type: 'array', minItems: 1, maxItems: 20, items: entry } }, ['items']),
     annotations: writes,
   },

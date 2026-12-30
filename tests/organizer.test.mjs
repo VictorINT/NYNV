@@ -272,6 +272,22 @@ test('Site MCP rejects other accounts and returns the persisted event link to th
   }] });
   assert.deepEqual(next.entry.depends_on, [edited.entry.id]);
   assert.equal((await call('deschide_intrare', { id: edited.entry.id })).done, true);
+  const { domains } = await call('lista_domenii');
+  const resolutionInput = {
+    request_id: randomUUID(), kind: 'resolution', title: 'Run my first 10K',
+    domain_id: domains.find((domain) => domain.key === 'sport').id, notes: 'Build up to two runs a week.',
+  };
+  const [resolution] = await call('salveaza_intrari', { items: [resolutionInput] });
+  assert.equal(resolution.entry.kind, 'resolution');
+  assert.equal(resolution.entry.domain_id, resolutionInput.domain_id);
+  assert.deepEqual(await call('salveaza_intrari', { items: [resolutionInput] }), [resolution]);
+  const [foundResolution] = await call('cauta_intrari', { kind: 'resolution', query: '10K' });
+  assert.equal(foundResolution.url, resolution.entry.url);
+  const [updatedResolution] = await call('modifica_intrare', {
+    id: resolution.entry.id, request_id: randomUUID(), notes: 'Pick a race in autumn.',
+  });
+  assert.equal(updatedResolution.entry.notes, 'Pick a race in autumn.');
+  assert.equal(updatedResolution.entry.kind, 'resolution');
   const saved = await call('salveaza_idee_startup', idea);
   assert.equal(saved.url, env.ORGANIZER_APP_URL + '#startups/' + idea.request_id);
   assert.equal((await call('lista_idei_startup'))[0].id, saved.id);

@@ -11,6 +11,7 @@ import { Recovery } from './Recovery';
 import { Journal } from './Journal';
 import { Tasks, TaskDetails } from './Tasks';
 import { WeeklyReview } from './WeeklyReview';
+import { YearOverview } from './YearOverview';
 import { calendarEventHref, dateLabel, domainLabel, entryNotes, entryTitle, kinds, locale, sportLabels, sportOf, timeLabel, today, weekOf, type Entry, type Goal, type Snapshot, type TaskRelation } from './model';
 import { entryHref, entryReturn, openEntry } from './navigation';
 import './style.css';
@@ -211,7 +212,8 @@ function EntryDetail({ entry, data, onEdit, onToggle, onFollowUp, onLogReason }:
   const domain = data.domains.find((candidate) => candidate.id === entry?.domain_id);
   const sport = entry ? sportOf(entry) : null;
   const back = entry?.kind === 'event' ? (sport ? calendarEventHref(entry) : '#calendar') : entry?.kind === 'watch' ? '#de-vazut' :
-    entry?.kind === 'inbox' ? '#inbox' : entry?.kind === 'task' ? '#tasks' : domain ? `#domenii/${domain.id}` : '#azi';
+    entry?.kind === 'inbox' ? '#inbox' : entry?.kind === 'task' ? '#tasks'
+      : entry?.kind === 'resolution' ? '#year' : domain ? `#domenii/${domain.id}` : '#azi';
   const from = entryReturn();
   return <>
     <a className="text-button back" href={from ?? back} onClick={(event) => {
@@ -376,7 +378,7 @@ function App() {
   };
 
   const page = navigation.some(({ path }) => path === route[0]) ||
-    ['cauta', 'intrare', 'tasks', 'review', 'getting-started'].includes(route[0])
+    ['cauta', 'intrare', 'tasks', 'review', 'year', 'getting-started'].includes(route[0])
     ? route[0] : 'azi';
   const selected = route[1] || '';
   const reviewWeek = page === 'review' ? weekOf(calendarDate(selected, date))[0] : undefined;
@@ -421,7 +423,7 @@ function App() {
           <a className="search-link icon-btn" href="#cauta" aria-label="Search"><Search size={19} /></a>
           <button className="icon-btn" onClick={() => setModal('push')} aria-label="Notifications"><Bell size={20} /></button>
           <button className="icon-btn" type="button" onClick={() => setModal('account')} aria-label="Account"><CircleUserRound size={20} /></button>
-          {!recoveryArea && !journalArea && <button className="primary add" disabled={!data} onClick={() => onAdd(addOptions)}><Plus size={19} /> Add</button>}
+          {!recoveryArea && !journalArea && page !== 'year' && <button className="primary add" disabled={!data} onClick={() => onAdd(addOptions)}><Plus size={19} /> Add</button>}
         </div>
       </div>
     </header>
@@ -455,6 +457,7 @@ function App() {
           </> : <Domains {...props} selected={selected} newDomain={() => setModal('domain')}
             summary={healthArea ? <HealthDashboard /> : undefined} />
             : page === 'calendar' ? <Calendar {...props} selected={selected} />
+            : page === 'year' ? <YearOverview data={data} today={date} onAdd={() => onAdd({ kind: 'resolution' })} />
             : page === 'inbox' ? <Collection title="Inbox" entries={data.entries.filter((item) => item.kind === 'inbox')} onToggle={onToggle} />
             : page === 'de-vazut' ? <Watchlist entries={data.entries} onToggle={onToggle} />
             : reviewWeek ? <WeeklyReview key={reviewWeek.toString()} entries={data.entries} week={reviewWeek} today={date} />
