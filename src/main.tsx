@@ -12,6 +12,7 @@ import { Journal } from './Journal';
 import { Tasks, TaskDetails } from './Tasks';
 import { WeeklyReview } from './WeeklyReview';
 import { YearOverview } from './YearOverview';
+import { SharedRooms } from './SharedRooms';
 import { calendarEventHref, dateLabel, domainLabel, entryNotes, entryTitle, kinds, locale, sportLabels, sportOf, timeLabel, today, weekOf, type Entry, type Goal, type Snapshot, type TaskRelation } from './model';
 import { entryHref, entryReturn, openEntry } from './navigation';
 import './style.css';
@@ -22,6 +23,7 @@ const readRoute = () => window.location.hash.slice(1).split('/');
 const areaSections = [
   { path: 'health', label: 'Health' }, { path: 'work', label: 'Work' }, { path: 'education', label: 'Education' },
   { path: 'recovery', label: 'Recovery' }, { path: 'journal', label: 'Journal' },
+  { path: 'rooms', label: 'Shared rooms' },
 ] as const;
 const dateTime = (instant: string) => timeLabel(instant, { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
 const authError = () => new URLSearchParams(location.search).has('error') || new URLSearchParams(location.hash.slice(1)).has('error');
@@ -386,10 +388,11 @@ function App() {
   const areaSection = areaSections.find(({ path }) => path === selected);
   const recoveryArea = page === 'domenii' && areaSection?.path === 'recovery';
   const journalArea = page === 'domenii' && areaSection?.path === 'journal';
+  const roomsArea = page === 'domenii' && areaSection?.path === 'rooms';
   const placeholderArea = areaSection && (areaSection.path === 'work' || areaSection.path === 'education') ? areaSection : undefined;
   const domain = data?.domains.find(({ id }) => id === selected)
     ?? data?.domains.find(({ key }) => key === 'sport') ?? data?.domains[0];
-  const healthArea = page === 'domenii' && !placeholderArea && !recoveryArea && !journalArea && (domain?.key === 'sport' || !domain);
+  const healthArea = page === 'domenii' && !placeholderArea && !recoveryArea && !journalArea && !roomsArea && (domain?.key === 'sport' || !domain);
   const addOptions: FormOptions = page === 'azi' ? { kind: 'task', day: date.toString() }
     : page === 'calendar' ? { kind: 'event', day: calendarDate(selected, date).toString() }
     : page === 'tasks' || page === 'review' ? { kind: 'task' }
@@ -423,7 +426,7 @@ function App() {
           <a className="search-link icon-btn" href="#cauta" aria-label="Search"><Search size={19} /></a>
           <button className="icon-btn" onClick={() => setModal('push')} aria-label="Notifications"><Bell size={20} /></button>
           <button className="icon-btn" type="button" onClick={() => setModal('account')} aria-label="Account"><CircleUserRound size={20} /></button>
-          {!recoveryArea && !journalArea && page !== 'year' && <button className="primary add" disabled={!data} onClick={() => onAdd(addOptions)}><Plus size={19} /> Add</button>}
+          {!recoveryArea && !journalArea && !roomsArea && page !== 'year' && <button className="primary add" disabled={!data} onClick={() => onAdd(addOptions)}><Plus size={19} /> Add</button>}
         </div>
       </div>
     </header>
@@ -450,7 +453,8 @@ function App() {
         </Suspense>}
         {props && page !== 'startups' && <>
           {page === 'getting-started' ? <GettingStarted />
-            : page === 'domenii' ? journalArea ? <Journal today={date.toString()} privateJournal={route[2] === 'private'} />
+            : page === 'domenii' ? roomsArea ? <SharedRooms key={route[2] ?? 'rooms'} id={route[2]} />
+            : journalArea ? <Journal today={date.toString()} privateJournal={route[2] === 'private'} />
             : recoveryArea ? <Recovery today={date} /> : placeholderArea ? <>
             <header className="view-heading"><h1>{placeholderArea.label}</h1></header>
             <section className="panel"><p className="empty">This area is empty for now.</p></section>

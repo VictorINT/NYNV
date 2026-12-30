@@ -43,7 +43,7 @@ before(async () => {
       select current_setting('request.jwt.claim.role', true)
     $$;
   `);
-  for (const migration of ['20261225193900_organizer.sql', '20261225193914_reminders.sql', '20261226162414_organizer_google_health.sql', '20261226165838_organizer_startup_ideas.sql', '20261227210834_organizer_recovery.sql', '20261227211349_organizer_recovery_lock.sql', '20261228140729_organizer_task_workflow.sql', '20261228143610_organizer_journal.sql', '20261228151348_organizer_weekly_review.sql', '20261229214241_organizer_task_urgency.sql', '20261230134002_organizer_invited_accounts.sql']) {
+  for (const migration of ['20261225193900_organizer.sql', '20261225193914_reminders.sql', '20261226162414_organizer_google_health.sql', '20261226165838_organizer_startup_ideas.sql', '20261227210834_organizer_recovery.sql', '20261227211349_organizer_recovery_lock.sql', '20261228140729_organizer_task_workflow.sql', '20261228143610_organizer_journal.sql', '20261228151348_organizer_weekly_review.sql', '20261229214241_organizer_task_urgency.sql', '20261230134002_organizer_invited_accounts.sql', '20261230143320_organizer_shared_rooms.sql', '20261230144055_organizer_room_game.sql']) {
     await db.exec(await readFile(new URL(`../supabase/migrations/${migration}`, import.meta.url), 'utf8'));
   }
   await db.query("insert into auth.users values ($1,'owner@example.test',now()),($2,'other@example.test',now())", [owner, other]);
@@ -613,4 +613,154 @@ test('invited accounts get separate data and the existing ChatGPT service stays 
   await assert.rejects(health(other, 'get'), { code: '42501' });
   assert.equal(await rpc('select organizer_reminder_target($1,$2,$3,$4) as data',
     job.entry_id, job.subscription_id, job.revision, job.attempt), null);
+});
+
+test('shared rooms require verified invitations and isolate member check-ins from other accounts', async () => {
+  const room = async (action, payload = {}) =>
+    (await db.query('select organizer_rooms($1,$2) as data', [action, payload])).rows[0].data;
+  await db.exec('reset role');
+  const outsider = randomUUID();
+  await db.query("insert into auth.users values ($1,'outsider@example.test',now())", [outsider]);
+  await db.query(`insert into auth.identities values
+    ($1,'google','{"email":"outsider@example.test","email_verified":true}')`, [outsider]);
+  await db.exec("insert into organizer_private.invitations(email) values ('other@example.test'), ('outsider@example.test')");
+  const room_id = randomUUID();
+  const creation = { room_id, title: 'Run together', goal: 'Train for a 10K' };
+  const id = { room_id };
+  const invitation = { room_id, email: 'Other@example.test' };
+
+  await role('anon');
+  await assert.rejects(room('get', id), { code: '42501' });
+  await role('service_role');
+  await assert.rejects(room('list'), { code: '42501' });
+  await role('authenticated', owner);
+  await assert.rejects(db.exec('select * from organizer_private.room_updates'), { code: '42501' });
+  assert.equal(await room('create', creation), room_id);
+  assert.equal(await room('create', creation), room_id);
+  assert.equal((await room('list')).rooms.filter((item) => item.id === room_id).length, 1);
+  assert.equal((await room('get', id)).members.length, 1);
+  assert.equal(await room('invite', invitation), true);
+  assert.equal(await room('invite', invitation), true);
+  assert.deepEqual((await room('get', id)).pending, ['other@example.test']);
+  const privateUpdate = { room_id, request_id: randomUUID(), progress: 10, note: 'First shared training update' };
+  await room('post', privateUpdate);
+  assert.equal(await room('post', privateUpdate), privateUpdate.request_id);
+  await assert.rejects(room('post', { ...privateUpdate, progress: 12 }), /already been used/);
+  await assert.rejects(room('post', { room_id, request_id: randomUUID(), progress: 101 }), /whole number/);
+
+  await role('authenticated', outsider);
+  assert.deepEqual(await room('list'), { rooms: [], invites: [] });
+  await assert.rejects(room('get', id), { code: '42501' });
+  await assert.rejects(room('accept', id), { code: '42501' });
+  await assert.rejects(room('post', privateUpdate), { code: '42501' });
+
+  await role('authenticated', other);
+  assert.deepEqual((await room('list')).invites, [{ id: room_id, title: creation.title }]);
+  assert.deepEqual(await room('get', id), { status: 'invited', id: room_id, title: creation.title });
+  await assert.rejects(room('post', privateUpdate), { code: '42501' });
+  assert.equal(await room('decline', id), true);
+  await assert.rejects(room('get', id), { code: '42501' });
+
+  await role('authenticated', owner);
+  await room('invite', invitation);
+  await room('cancel_invite', invitation);
+  assert.deepEqual((await room('get', id)).pending, []);
+  await role('authenticated', other);
+  await assert.rejects(room('accept', id), { code: '42501' });
+  await role('authenticated', owner);
+  await room('invite', invitation);
+
+  await role('authenticated', other);
+  assert.equal(await room('accept', id), true);
+  assert.equal(await room('accept', id), true);
+  let snapshot = await room('get', id);
+  assert.equal(snapshot.status, 'member');
+  assert.equal(snapshot.members.length, 2);
+  assert.equal(snapshot.updates[0].note, privateUpdate.note);
+  assert.equal(snapshot.members.find((person) => person.is_you).progress, null);
+  await assert.rejects(room('invite', { room_id, email: 'outsider@example.test' }), { code: '42501' });
+  await room('post', { room_id, request_id: randomUUID(), progress: 20, note: 'First run complete' });
+  await role('authenticated', owner);
+  snapshot = await room('get', id);
+  assert.deepEqual(snapshot.members.map((person) => person.progress), [10, 20]);
+  assert.equal(snapshot.updates.find((item) => !item.is_you).note, 'First run complete');
+  assert.deepEqual(snapshot.pending, []);
+  assert.deepEqual(await organizer('search', { query: 'First run complete' }), []);
+  await role('authenticated', other);
+  assert.equal(await room('leave', id), true);
+  await assert.rejects(room('get', id), { code: '42501' });
+  await role('authenticated', owner);
+  assert.equal((await room('get', id)).members.length, 1);
+  await db.exec('reset role');
+  await db.exec("delete from organizer_private.invitations where email in ('other@example.test', 'outsider@example.test')");
+});
+
+test('room corners share only selected resolutions and same-day health with the chosen viewer', async () => {
+  const room = async (action, payload = {}) =>
+    (await db.query('select organizer_rooms($1,$2) as data', [action, payload])).rows[0].data;
+  const game = async (action, payload = {}) =>
+    (await db.query('select organizer_room_game($1,$2) as data', [action, payload])).rows[0].data;
+  const credential = async (operation, value = null, previous = null) =>
+    (await db.query('select organizer_google_health_connection($1,$2,$3,$4) as data', [owner, operation, value, previous])).rows[0].data;
+  const room_id = randomUUID();
+  await db.exec('reset role');
+  const { outsider, date } = (await db.query(`select id as outsider,
+    (now() at time zone 'Europe/Bucharest')::date::text as date from auth.users where email='outsider@example.test'`)).rows[0];
+  await db.exec("insert into organizer_private.invitations(email) values ('other@example.test'), ('outsider@example.test')");
+  await role('service_role');
+  const before = await credential('get');
+  const sealed = 'sealed-corner-fixture';
+  await credential('put', sealed);
+  await assert.rejects(game('pulse', { room_id, x: 19, y: 30 }), { code: '42501' });
+
+  await role('authenticated', owner);
+  await room('create', { room_id, title: 'Corner room', goal: 'Share progress' });
+  assert.equal((await game('pulse', { room_id, x: 19, y: 30 }))[0].x, 19);
+  for (const email of ['other@example.test', 'outsider@example.test']) await room('invite', { room_id, email });
+  const { domains } = await organizer('snapshot');
+  const resolutions = (await organizer('save', { items: ['Shared plan', 'Personal plan'].map((title) => ({
+    kind: 'resolution', request_id: randomUUID(), title, domain_id: domains[0].id,
+  })) })).map(({ entry }) => entry);
+  await role('authenticated', other);
+  await assert.rejects(game('pulse', { room_id, x: 80, y: 30 }), { code: '42501' });
+  await room('accept', { room_id });
+  const players = await game('pulse', { room_id, x: 80, y: 30 });
+  assert.equal(players.find(({ id }) => id === owner).x, 19);
+  assert.deepEqual(await game('corner', { room_id, partner_id: owner }), { resolutions: [], health: null });
+  await assert.rejects(game('save_resolutions', { room_id, partner_id: owner, resolution_ids: [resolutions[0].id] }), /your own/);
+
+  await role('authenticated', owner);
+  await game('save_resolutions', { room_id, partner_id: other, resolution_ids: [resolutions[0].id] });
+  await assert.rejects(game('share_health', { room_id, partner_id: other, date: '2000-01-01', steps: 2000 }), /today.+health/);
+  await game('share_health', { room_id, partner_id: other, date, steps: 2000 });
+  assert.equal((await game('sharing', { room_id, partner_id: other })).health_shared_today, true);
+  await role('authenticated', outsider);
+  await room('accept', { room_id });
+  assert.deepEqual(await game('corner', { room_id, partner_id: owner }), { resolutions: [], health: null });
+  await role('authenticated', other);
+  const corner = await game('corner', { room_id, partner_id: owner });
+  assert.deepEqual(corner.resolutions, [{ title: 'Shared plan', notes: null }]);
+  assert.deepEqual(corner.health, { date, steps: 2000, restingBpm: null, lastNightSleepMinutes: null });
+  await db.exec('reset role');
+  await db.query("update organizer_private.room_corner_shares set health_day = $1::date - 1 where room_id = $2", [date, room_id]);
+  await role('authenticated', other);
+  assert.equal((await game('corner', { room_id, partner_id: owner })).health, null);
+
+  await role('authenticated', owner);
+  await game('share_health', { room_id, partner_id: other, date, resting_hr: 61 });
+  await game('revoke_health', { room_id, partner_id: other });
+  assert.equal((await game('sharing', { room_id, partner_id: other })).health_shared_today, false);
+  await game('share_health', { room_id, partner_id: other, date, resting_hr: 61 });
+  await role('service_role');
+  await credential('delete', null, sealed);
+  if (before) await credential('put', before);
+  await role('authenticated', other);
+  assert.equal((await game('corner', { room_id, partner_id: owner })).health, null);
+  await room('leave', { room_id });
+  await assert.rejects(game('corner', { room_id, partner_id: owner }), { code: '42501' });
+  await role('authenticated', owner);
+  await room('invite', { room_id, email: 'other@example.test' });
+  await role('authenticated', other);
+  await room('accept', { room_id });
+  assert.deepEqual(await game('corner', { room_id, partner_id: owner }), { resolutions: [], health: null });
 });
