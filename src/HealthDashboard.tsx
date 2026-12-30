@@ -89,7 +89,7 @@ export function HealthDashboard() {
     url.searchParams.delete('health');
     history.replaceState(history.state, '', url);
     if (result === 'denied') setNotice('Google Health access was not granted.');
-    if (result === 'account') setNotice('Use the same Google account that owns this organizer and is connected to Google Health.');
+    if (result === 'account') setNotice('Use the same Google account to sign in to the organizer and connect Google Health.');
     if (result === 'failed') setNotice('Google Health could not be connected. Try again.');
   }, []);
 

@@ -3,14 +3,32 @@ const kind = { type: 'string', enum: ['task', 'event', 'resolution', 'checkin', 
 const source = { type: 'string', pattern: '^https://[^\\s]+$', maxLength: 2000 };
 const dateTime = { type: 'string', format: 'date-time' };
 const text = (maxLength) => ({ type: 'string', minLength: 1, maxLength });
+const nullable = (schema) => ({ ...schema, type: [schema.type, 'null'] });
 const object = (properties = {}, required = []) => ({ type: 'object', additionalProperties: false, properties, required });
 const key = { type: 'string', pattern: '^[a-z0-9][a-z0-9:_.-]{0,199}$' };
+const requestId = { ...uuid, description: 'UUID nou pentru fiecare modificare. Refolosește-l doar pentru reîncercarea unei cereri identice.' };
+const editableFields = {
+  kind, title: text(200), domain_id: nullable(uuid), notes: nullable(text(8000)),
+  day: { type: ['string', 'null'], format: 'date', description: 'Data locală Europe/Bucharest. Pentru un task, null elimină termenul.' },
+  starts_at: dateTime, source_url: nullable(source), value: { type: ['number', 'null'], minimum: -1000000, maximum: 1000000 },
+  reminder_minutes: { type: ['integer', 'null'], minimum: 0, maximum: 10080, description: 'Minute înaintea evenimentului. null dezactivează reminderul.' },
+  done: { type: 'boolean', description: 'Doar pentru taskuri. true finalizează, false redeschide.' },
+  task_points: { type: ['integer', 'null'], enum: [1, 2, 3, 5, 8, 13, 21, null], description: 'Story points. null elimină estimarea.' },
+  task_urgent: { type: 'boolean', description: 'Marcajul Urgent, inclusiv pentru taskuri fără termen. false elimină marcajul.' },
+  task_reason: { ...nullable(text(2000)), description: 'Motivul pentru care taskul este încă deschis. null șterge motivul.' },
+  depends_on: { type: 'array', maxItems: 100, uniqueItems: true, items: uuid,
+    description: 'Lista completă de ID-uri ale taskurilor necesare. Pentru a adăuga sau scoate o dependență, citește mai întâi lista existentă.' },
+};
 const entry = object({
-  request_id: { ...uuid, description: 'Un UUID distinct pentru fiecare intrare. Refolosește-l la reîncercarea aceluiași conținut.' },
-  kind, title: text(200), domain_id: uuid, notes: text(8000), original_text: text(8000),
-  day: { type: 'string', format: 'date', description: 'Data locală în Europe/Bucharest pentru task sau check-in.' },
-  starts_at: dateTime, source_url: source, value: { type: 'number', minimum: -1000000, maximum: 1000000 },
+  request_id: requestId, ...editableFields, original_text: text(8000),
+  task_parent_id: { ...uuid, description: 'ID-ul taskului părinte, când creezi un pas următor sau un subtask.' },
+  task_relation: { type: 'string', enum: ['next', 'subtask'] },
+  complete_parent: { type: 'boolean', description: 'Setează true doar dacă utilizatorul cere să finalizezi și taskul părinte în aceeași operațiune.' },
 }, ['request_id', 'kind', 'title']);
+const editEntry = object({
+  request_id: requestId, id: uuid, ...editableFields,
+  postponement_reason: { ...text(2000), description: 'Motivul utilizatorului când mută termenul mai târziu sau îl elimină de pe un task deschis.' },
+}, ['request_id', 'id']);
 const readOnly = { readOnlyHint: true, openWorldHint: false };
 const writes = { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false };
 
@@ -42,6 +60,11 @@ export const tools = [
     description: 'Salvează 1–20 de intrări din același mesaj. Consultă lista domeniilor când e cazul. Când clasificarea este ambiguă, folosește tipul inbox și păstrează formularea exactă în original_text. Pentru documentare, filme și alte lucruri de văzut, folosește watch. Pentru checkin sunt necesare un domeniu, o dată și o valoare numerică sau notițe. Pentru rezoluții este necesar un domeniu. Un eveniment cere ora cu offset. Confirmă doar intrările returnate cu succes și include linkurile. Menționează separat orice intrare care nu s-a salvat.',
     inputSchema: object({ items: { type: 'array', minItems: 1, maxItems: 20, items: entry } }, ['items']),
     annotations: writes,
+  },
+  {
+    name: 'modifica_intrare', title: 'Modifică o intrare existentă',
+    description: 'Modifică o intrare după ID. Caută intrarea înainte dacă nu cunoști ID-ul și cere o clarificare dacă rezultatul este ambiguu. Trimite doar câmpurile cerute. Poți schimba titlul, domeniul, notițele sau tipul, seta termenul ori elimina termenul, modifica Story points, urgența, motivul și dependențele, finaliza sau redeschide un task. Pentru amânarea sau eliminarea termenului de pe un task deschis, cere motivul utilizatorului dacă lipsește. Pentru un task nou sau pentru un pas următor, folosește salveaza_intrari. Confirmă modificarea doar după succes și include linkul.',
+    inputSchema: editEntry, annotations: writes,
   },
   {
     name: 'salveaza_idee_startup', title: 'Salvează o idee de startup',
@@ -142,8 +165,21 @@ async function runTool(params, env) {
       }
       action = 'save';
       payload = { items: args.items.map((item) => item && Object.fromEntries(
-        Object.entries(item).filter(([field]) => field in entry.properties),
+        Object.entries(item).filter(([field]) => Object.hasOwn(entry.properties, field)),
       )) };
+      break;
+    }
+    case 'modifica_intrare': {
+      const validId = new RegExp(uuid.pattern);
+      if (typeof args.id !== 'string' || !validId.test(args.id) || typeof args.request_id !== 'string' || !validId.test(args.request_id)) {
+        return toolResponse('Alege ID-ul intrării existente și un identificator al cererii.', true);
+      }
+      const fields = Object.keys(args);
+      if (fields.length < 3 || fields.some((field) => !Object.hasOwn(editEntry.properties, field))) {
+        return toolResponse('Alege cel puțin un câmp editabil și trimite doar câmpurile acceptate.', true);
+      }
+      action = 'save';
+      payload = { items: [args] };
       break;
     }
     case 'salveaza_idee_startup':

@@ -56,6 +56,14 @@ export const startupIdeas = () => readStartups<StartupSummary[]>('list');
 export const startupIdea = (id: string) => readStartups<StartupIdea | null>('get', { id });
 
 export const snapshot = () => call<Snapshot>('snapshot');
+
+export async function organizerOnboarding(complete = false): Promise<boolean> {
+  if (!client) throw new Error('Supabase connection is not configured.');
+  const { data, error } = await client.rpc('organizer_onboarding', { complete });
+  if (error || typeof data !== 'boolean') throw new Error('Could not update getting started. Try again.');
+  return data;
+}
+
 export const addDomain = (name: string) => call<{ id: string }>('domain_add', { name });
 export const markGoal = (goal: Goal, updated: number) =>
   call('daily_goal', goal === 'gym' ? { goal, count: updated } : { goal, checked: updated > 0 });

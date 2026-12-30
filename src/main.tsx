@@ -2,7 +2,7 @@ import { lazy, Suspense, useEffect, useRef, useState, type FormEvent, type React
 import { createRoot } from 'react-dom/client';
 import type { Session } from '@supabase/supabase-js';
 import { Bell, ChevronDown, ChevronLeft, CircleAlert, CircleUserRound, Layers3, LogOut, Plus, Search, X } from 'lucide-react';
-import { addDomain, client, login, markGoal, preparePush, pushSupported, save, setPush, snapshot, vapidKey } from './api';
+import { addDomain, client, login, markGoal, organizerOnboarding, preparePush, pushSupported, save, setPush, snapshot, vapidKey } from './api';
 import { EntryForm, type FormOptions } from './EntryForm';
 import { Calendar, Collection, Domains, Today, calendarDate, navigation } from './views';
 import { HealthDashboard } from './HealthDashboard';
@@ -196,6 +196,7 @@ function AccountPanel({ close }: { close: () => void }) {
     }
   }
   return <Dialog title="Account" close={close}>
+    <a className="secondary" href="#getting-started" onClick={close}>Getting started</a>
     <button className="secondary" type="button" disabled={busy} onClick={signOut}>
       <LogOut size={18} />{busy ? 'Signing out…' : 'Sign out'}
     </button>
@@ -247,11 +248,66 @@ function EntryDetail({ entry, data, onEdit, onToggle, onFollowUp, onLogReason }:
   </>;
 }
 
-function App() {
+function SignInGate() {
   const [session, setSession] = useState<Session | null | undefined>(client ? undefined : null);
+  const [error, setError] = useState(authError() ? 'Could not sign in with this Google account.' : '');
+  useEffect(() => {
+    const subscription = client?.auth.onAuthStateChange((_event, current) => setSession(current)).data.subscription;
+    return () => subscription?.unsubscribe();
+  }, []);
+
+  if (session) return <App key={session.user.id} />;
+  return <div className="login">
+    <main className="login-card">
+      <p className="brand-mark">2027<span aria-hidden="true">.</span></p>
+      <div className="login-content">
+        <h1>Personal organizer</h1>
+        {session === undefined ? <p role="status">Checking your session…</p> : <button className="primary" disabled={!client}
+          onClick={() => login().catch((problem: Error) => setError(problem.message))}>Continue with Google</button>}
+        {!client && <p className="feedback">Supabase connection is not configured.</p>}
+        {error && <p className="feedback error" role="alert">{error}</p>}
+      </div>
+    </main>
+  </div>;
+}
+
+function GettingStarted() {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  async function finish() {
+    setBusy(true);
+    setError('');
+    try {
+      await organizerOnboarding(true);
+      location.hash = 'azi';
+    } catch (problem) {
+      setError((problem as Error).message);
+    } finally { setBusy(false); }
+  }
+  return <>
+    <header className="view-heading"><h1>Getting started</h1></header>
+    <div className="getting-started">
+      <section className="panel" aria-labelledby="setup-health">
+        <h2 id="setup-health">Connect Google Health</h2>
+        <p>Use the Google account linked to Fitbit to see your sleep, steps and resting heart rate. The organizer requests read-only access.</p>
+        <a className="secondary" href="#domenii/health">Open Health settings</a>
+      </section>
+      <section className="panel" aria-labelledby="setup-chatgpt">
+        <h2 id="setup-chatgpt">ChatGPT</h2>
+        <p>Availability depends on your ChatGPT account. Connecting ChatGPT to invited accounts is planned separately.</p>
+      </section>
+    </div>
+    <button className="primary" type="button" disabled={busy} onClick={() => void finish()}>
+      {busy ? 'Saving…' : 'Go to Today'}
+    </button>
+    {error && <p className="feedback error" role="alert">{error}</p>}
+  </>;
+}
+
+function App() {
   const [route, setRoute] = useState(readRoute);
   const [data, setData] = useState<Snapshot | null>(null);
-  const [error, setError] = useState(authError() ? 'Could not sign in with this Google account.' : '');
+  const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [finishedTask, setFinishedTask] = useState<Entry>();
   const [modal, setModal] = useState<FormOptions | 'domain' | 'push' | 'account' | null>(null);
@@ -268,22 +324,29 @@ function App() {
     };
     window.addEventListener('hashchange', listener);
     const tick = window.setInterval(() => setDate(today()), 30_000);
-    const subscription = client?.auth.onAuthStateChange((_event, current) => setSession(current)).data.subscription;
     return () => {
       window.removeEventListener('hashchange', listener);
       window.clearInterval(tick);
-      subscription?.unsubscribe();
     };
   }, []);
 
   useEffect(() => {
-    if (!session) return;
     const back = sessionStorage.getItem('organizer-return');
     if (back) {
       sessionStorage.removeItem('organizer-return');
       location.hash = back;
     }
-  }, [session?.user.id]);
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    organizerOnboarding().then((show) => {
+      if (active && show && !location.hash) location.replace('#getting-started');
+    }).catch(() => {
+      // The guide is also available from Account.
+    });
+    return () => { active = false; };
+  }, []);
 
   async function refresh() {
     const id = ++fetchId.current;
@@ -296,39 +359,24 @@ function App() {
   }
 
   useEffect(() => {
-    if (!session) {
-      fetchId.current++;
-      setData(null);
-      setFinishedTask(undefined);
-      return;
-    }
     void refresh();
     const visible = () => {
       if (document.visibilityState === 'visible') { setDate(today()); void refresh(); }
     };
     document.addEventListener('visibilitychange', visible);
-    return () => document.removeEventListener('visibilitychange', visible);
-  }, [session?.user.id]);
+    return () => {
+      fetchId.current++;
+      document.removeEventListener('visibilitychange', visible);
+    };
+  }, []);
 
   const attempt = async (action: () => Promise<unknown>) => {
     try { await action(); await refresh(); }
     catch (problem) { setError((problem as Error).message); }
   };
 
-  if (!session) return <div className="login">
-    <main className="login-card">
-      <p className="brand-mark">2027<span aria-hidden="true">.</span></p>
-      <div className="login-content">
-        <h1>Personal organizer</h1>
-        {session === undefined ? <p role="status">Checking your session…</p> : <button className="primary" disabled={!client}
-          onClick={() => login().catch((problem: Error) => setError(problem.message))}>Continue with Google</button>}
-        {!client && <p className="feedback">Supabase connection is not configured.</p>}
-        {error && <p className="feedback error" role="alert">{error}</p>}
-      </div>
-    </main>
-  </div>;
-
-  const page = navigation.some(({ path }) => path === route[0]) || route[0] === 'cauta' || route[0] === 'intrare' || route[0] === 'tasks' || route[0] === 'review'
+  const page = navigation.some(({ path }) => path === route[0]) ||
+    ['cauta', 'intrare', 'tasks', 'review', 'getting-started'].includes(route[0])
     ? route[0] : 'azi';
   const selected = route[1] || '';
   const reviewWeek = page === 'review' ? weekOf(calendarDate(selected, date))[0] : undefined;
@@ -399,7 +447,8 @@ function App() {
           <StartupIdeas key={selected} id={selected} documentIndex={route[2]} />
         </Suspense>}
         {props && page !== 'startups' && <>
-          {page === 'domenii' ? journalArea ? <Journal today={date.toString()} privateJournal={route[2] === 'private'} />
+          {page === 'getting-started' ? <GettingStarted />
+            : page === 'domenii' ? journalArea ? <Journal today={date.toString()} privateJournal={route[2] === 'private'} />
             : recoveryArea ? <Recovery today={date} /> : placeholderArea ? <>
             <header className="view-heading"><h1>{placeholderArea.label}</h1></header>
             <section className="panel"><p className="empty">This area is empty for now.</p></section>
@@ -449,4 +498,4 @@ function App() {
   </div>;
 }
 
-createRoot(document.getElementById('root')!).render(<App />);
+createRoot(document.getElementById('root')!).render(<SignInGate />);

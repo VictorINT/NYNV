@@ -43,7 +43,7 @@ before(async () => {
       select current_setting('request.jwt.claim.role', true)
     $$;
   `);
-  for (const migration of ['20261225193900_organizer.sql', '20261225193914_reminders.sql', '20261226162414_organizer_google_health.sql', '20261226165838_organizer_startup_ideas.sql', '20261227210834_organizer_recovery.sql', '20261227211349_organizer_recovery_lock.sql', '20261228140729_organizer_task_workflow.sql', '20261228143610_organizer_journal.sql', '20261228151348_organizer_weekly_review.sql', '20261229214241_organizer_task_urgency.sql']) {
+  for (const migration of ['20261225193900_organizer.sql', '20261225193914_reminders.sql', '20261226162414_organizer_google_health.sql', '20261226165838_organizer_startup_ideas.sql', '20261227210834_organizer_recovery.sql', '20261227211349_organizer_recovery_lock.sql', '20261228140729_organizer_task_workflow.sql', '20261228143610_organizer_journal.sql', '20261228151348_organizer_weekly_review.sql', '20261229214241_organizer_task_urgency.sql', '20261230134002_organizer_invited_accounts.sql']) {
     await db.exec(await readFile(new URL(`../supabase/migrations/${migration}`, import.meta.url), 'utf8'));
   }
   await db.query("insert into auth.users values ($1,'owner@example.test',now()),($2,'other@example.test',now())", [owner, other]);
@@ -212,6 +212,7 @@ test('Site MCP rejects other accounts and returns the persisted event link to th
   };
   const names = (await post(null, 'tools/list')).result.tools.map(({ name }) => name);
   assert.ok(names.includes('salveaza_idee_startup'));
+  assert.ok(names.includes('modifica_intrare'));
   assert.equal((await post('other@example.test', 'tools/call', { name: 'lista_domenii' })).result.isError, true);
   context.mock.method(globalThis, 'fetch', async (url, init) => {
     assert.equal(url.href, env.ORGANIZER_BACKEND_URL + '/functions/v1/chat');
@@ -237,6 +238,40 @@ test('Site MCP rejects other accounts and returns the persisted event link to th
     assert.equal(result.isError, false);
     return JSON.parse(result.content[0].text);
   };
+  const [first, second] = await call('salveaza_intrari', { items: [
+    { request_id: randomUUID(), kind: 'task', title: 'MCP prerequisite', task_points: 3, task_urgent: true },
+    { request_id: randomUUID(), kind: 'task', title: 'MCP task to edit', day: '2027-01-05', notes: 'Keep these notes' },
+  ] });
+  assert.equal(first.entry.task_urgent, true);
+  assert.equal(first.entry.task_points, 3);
+  assert.equal(first.entry.day, null);
+  const changes = {
+    request_id: randomUUID(), id: second.entry.id, task_points: 8, task_urgent: true,
+    task_reason: 'Blocked by preparation', day: null, depends_on: [first.entry.id], postponement_reason: 'Flexible timing',
+  };
+  const [edited] = await call('modifica_intrare', changes);
+  assert.equal(edited.entry.url, second.entry.url);
+  assert.equal(edited.entry.day, null);
+  assert.equal(edited.entry.task_points, 8);
+  assert.equal(edited.entry.task_urgent, true);
+  assert.equal(edited.entry.task_reason, 'Blocked by preparation');
+  assert.equal(edited.entry.notes, 'Keep these notes');
+  assert.equal(edited.entry.postponement_count, 1);
+  assert.deepEqual(edited.entry.depends_on, [first.entry.id]);
+  assert.deepEqual(await call('modifica_intrare', changes), [edited]);
+  const invalidEdit = (args, email = env.OWNER_CHAT_EMAIL) =>
+    post(email, 'tools/call', { name: 'modifica_intrare', arguments: args });
+  assert.equal((await invalidEdit(changes, 'other@example.test')).result.isError, true);
+  assert.equal((await invalidEdit({ request_id: randomUUID(), title: 'Must not create a task' })).result.isError, true);
+  const blocked = await invalidEdit({ request_id: randomUUID(), id: edited.entry.id, done: true });
+  assert.match(blocked.result.content[0].text, /prerequisites/);
+  await call('modifica_intrare', { request_id: randomUUID(), id: first.entry.id, done: true });
+  const [next] = await call('salveaza_intrari', { items: [{
+    request_id: randomUUID(), kind: 'task', title: 'MCP next step', day: null,
+    task_parent_id: edited.entry.id, task_relation: 'next', complete_parent: true,
+  }] });
+  assert.deepEqual(next.entry.depends_on, [edited.entry.id]);
+  assert.equal((await call('deschide_intrare', { id: edited.entry.id })).done, true);
   const saved = await call('salveaza_idee_startup', idea);
   assert.equal(saved.url, env.ORGANIZER_APP_URL + '#startups/' + idea.request_id);
   assert.equal((await call('lista_idei_startup'))[0].id, saved.id);
@@ -479,4 +514,87 @@ test('task urgency works without a date and respects the shared write path', asy
   assert.equal(converted.entry.kind, 'watch');
   assert.equal(Object.hasOwn(converted.entry, 'task_urgent'), false);
   assert.equal((await write({ id, kind: 'task' })).entry.task_urgent, false);
+});
+
+test('invited accounts get separate data and the existing ChatGPT service stays with its owner', async () => {
+  const onboarding = async (complete) =>
+    (await db.query('select organizer_onboarding($1) as data', [complete])).rows[0].data;
+  const rpc = async (statement, ...params) => (await db.query(statement, params)).rows[0].data;
+  const save = async (item) => (await organizer('save', { items: [{ request_id: randomUUID(), ...item }] }))[0];
+  const journal = (action, payload = {}) => rpc('select organizer_journal($1,$2) as data', action, payload);
+  const review = (action, payload) => rpc('select organizer_review($1,$2) as data', action, payload);
+  const health = (account, operation, value = null) =>
+    rpc('select organizer_google_health_connection($1,$2,$3) as data', account, operation, value);
+  const week = '2027-01-04';
+
+  await role('authenticated', owner);
+  const primary = await organizer('snapshot');
+  const sharedRequest = randomUUID();
+  const ownerTask = (await save({ kind: 'task', title: 'Private owner task', request_id: sharedRequest })).entry;
+  const ownerJournal = await journal('list');
+  assert.equal(await onboarding(false), false);
+  await role('authenticated', other);
+  await assert.rejects(onboarding(false), { code: '42501' });
+  await db.exec('reset role');
+  await db.exec("insert into organizer_private.invitations(email) values ('other@example.test')");
+  await role('supabase_auth_admin');
+  const hook = { user: { email: 'Other@example.test', app_metadata: { provider: 'google' }, user_metadata: { email_verified: true } } };
+  assert.deepEqual(await rpc('select organizer_before_user_created($1) as data', hook), {});
+  const claims = { sub: other };
+  assert.deepEqual(await rpc('select organizer_access_token($1) as data', { user_id: other, claims }), { claims });
+  await role('authenticated', other);
+  assert.equal(await onboarding(false), true);
+  assert.equal(await onboarding(true), false);
+  assert.equal(await onboarding(false), false);
+  const invited = await organizer('snapshot', { owner_id: owner });
+  assert.equal(invited.domains[0].key, 'sport');
+  assert.notEqual(invited.domains[0].id, primary.domains[0].id);
+  assert.equal(invited.entries.some((entry) => entry.id === ownerTask.id), false);
+  assert.equal(await organizer('get', { id: ownerTask.id }), null);
+  assert.deepEqual(await organizer('search', { query: ownerTask.title }), []);
+  assert.match((await save({ id: ownerTask.id, title: 'Cross-account edit' })).error, /nu există/);
+  assert.ok((await save({ kind: 'task', title: 'Cross-account area', domain_id: primary.domains[0].id })).error);
+  assert.match((await save({ kind: 'task', title: 'Cross-account dependency', depends_on: [ownerTask.id] })).error, /could not be found/);
+  assert.match((await save({ kind: 'task', title: 'Cross-account parent', task_parent_id: ownerTask.id, task_relation: 'next' })).error, /could not be found/);
+  const guestTask = (await save({ kind: 'task', title: 'Private guest task', request_id: sharedRequest })).entry;
+  assert.notEqual(guestTask.id, ownerTask.id);
+  assert.deepEqual(await journal('list'), []);
+  assert.deepEqual(await rpc("select organizer_startups('list') as data"), []);
+  assert.deepEqual(await rpc("select organizer_recovery('status') as data"), { configured: false });
+  await assert.rejects(review('save_priorities', { week, task_ids: [ownerTask.id] }), /distinct tasks/);
+  assert.deepEqual(await review('save_priorities', { week, task_ids: [guestTask.id] }), [guestTask.id]);
+  assert.equal((await review('read', { week })).priorities[0], guestTask.id);
+  await journal('save', { id: randomUUID(), day: week, title: 'Guest journal entry', body: 'Private to the guest' });
+  await assert.rejects(health(other, 'get'), { code: '42501' });
+  const guestEndpoint = { endpoint: 'https://web.push.apple.com/guest', keys: { p256dh: 'A'.repeat(87), auth: 'B'.repeat(22) } };
+  assert.equal(await rpc('select organizer_subscription($1,true) as data', guestEndpoint), true);
+  assert.equal(await rpc('select organizer_subscription($1,true) as data', { ...guestEndpoint, endpoint: 'https://web.push.apple.com/test' }), false);
+  const guestEvent = (await save({ kind: 'event', title: 'Guest-only event', starts_at: new Date(Date.now() + 15 * 60_000).toISOString() })).entry;
+
+  await role('authenticated', owner);
+  assert.equal(await organizer('get', { id: guestTask.id }), null);
+  assert.deepEqual(await journal('list'), ownerJournal);
+  assert.equal((await review('read', { week })).priorities.includes(guestTask.id), false);
+  await role('service_role');
+  assert.equal(await organizer('get', { id: guestTask.id, owner_id: other }), null);
+  assert.equal((await organizer('get', { id: ownerTask.id, owner_id: other })).id, ownerTask.id);
+  assert.deepEqual(await organizer('search', { query: guestTask.title }), []);
+  assert.equal(await health(owner, 'put', 'owner-credential'), 'owner-credential');
+  assert.equal(await health(other, 'put', 'guest-credential'), 'guest-credential');
+  assert.equal(await health(owner, 'get'), 'owner-credential');
+  assert.equal(await health(other, 'get'), 'guest-credential');
+  const job = (await db.query('select * from organizer_claim_reminders()')).rows.find((item) => item.entry_id === guestEvent.id);
+  assert.equal(job.owner_id, other);
+  const reminder = await rpc('select organizer_reminder_target($1,$2,$3,$4) as data',
+    job.entry_id, job.subscription_id, job.revision, job.attempt);
+  assert.equal(reminder.endpoint, guestEndpoint.endpoint);
+
+  await db.exec('reset role');
+  await db.exec("delete from organizer_private.invitations where email = 'other@example.test'");
+  await role('authenticated', other);
+  await assert.rejects(organizer('snapshot'), { code: '42501' });
+  await role('service_role');
+  await assert.rejects(health(other, 'get'), { code: '42501' });
+  assert.equal(await rpc('select organizer_reminder_target($1,$2,$3,$4) as data',
+    job.entry_id, job.subscription_id, job.revision, job.attempt), null);
 });

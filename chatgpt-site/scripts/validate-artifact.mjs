@@ -10,6 +10,6 @@ const response = await worker.fetch(new Request('https://example.test/mcp', {
 assert.equal(response.status, 200);
 const names = (await response.json()).result.tools.map(({ name }) => name);
 assert.deepEqual(names, [
-  'lista_domenii', 'cauta_intrari', 'deschide_intrare', 'salveaza_intrari',
+  'lista_domenii', 'cauta_intrari', 'deschide_intrare', 'salveaza_intrari', 'modifica_intrare',
   'salveaza_idee_startup', 'lista_idei_startup', 'deschide_idee_startup', 'actualizeaza_meci',
 ]);
