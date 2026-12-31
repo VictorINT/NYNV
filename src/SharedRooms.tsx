@@ -1,14 +1,13 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { ArrowRight, ChevronLeft, Clipboard, Plus } from 'lucide-react';
 import { client } from './api';
-import { RoomGame } from './RoomGame';
+import { RoomDialog, RoomDirectory, RoomGame, useGardenMode, type RoomMember } from './RoomGame';
 
 type RoomSummary = { id: string; title: string; goal: string };
 type Invitation = Pick<RoomSummary, 'id' | 'title'>;
 type RoomList = { rooms: RoomSummary[]; invites: Invitation[] };
-type Member = { id: string; name: string; is_you: boolean; is_owner: boolean };
 type Room = (Invitation & { status: 'invited' }) | (RoomSummary & {
-  status: 'member'; is_owner: boolean; pending: string[]; members: Member[];
+  status: 'member'; is_owner: boolean; pending: string[]; members: RoomMember[];
 });
 
 const roomPath = '#domenii/rooms';
@@ -38,6 +37,8 @@ export function SharedRooms({ id }: { id?: string }) {
   const [notice, setNotice] = useState('');
   const [adding, setAdding] = useState(false);
   const [confirmLeave, setConfirmLeave] = useState(false);
+  const [showInvite, setShowInvite] = useState(false);
+  const garden = useGardenMode();
   const createRequest = useRef<{ key: string; id: string }>();
   const inviteForm = useRef<HTMLFormElement>(null);
 
@@ -135,10 +136,48 @@ export function SharedRooms({ id }: { id?: string }) {
     </>}
   </>;
 
+  if (room?.status === 'member') return <div className="room-visit" data-garden={garden || undefined}>
+    <header className="room-visit-header">
+      <a className="text-button room-return" href={roomPath}><ChevronLeft size={17} aria-hidden="true" /> Shared rooms</a>
+      <div className="room-visit-title"><h1>{room.title}</h1><p>{room.goal}</p></div>
+      {room.is_owner ? <button className="secondary room-invite" type="button" onClick={() => setShowInvite(true)}>Invite</button>
+        : <button className="text-button room-invite" type="button" onClick={() => setConfirmLeave(true)}>Leave</button>}
+    </header>
+    {error && !showInvite && !confirmLeave && <RoomError error={error} />}
+    {garden ? <RoomGame room={room.id} members={room.members} /> : <RoomDirectory room={room.id} members={room.members} />}
+    {showInvite && <RoomDialog title="Invite a friend" close={() => { setShowInvite(false); setError(''); setNotice(''); }}>
+      <p className="date-line">Use their Google email for the organizer.</p>
+      {error && <RoomError error={error} />}
+      <form ref={inviteForm} className="form room-form" onSubmit={invite}>
+        <fieldset disabled={disabled}>
+          <label>Google email<input name="email" type="email" maxLength={254} required autoComplete="email" /></label>
+          <button className="secondary" type="submit">Add invitation</button>
+        </fieldset>
+      </form>
+      {room.pending.length > 0 && <>
+        <h3 className="room-pending-title">Pending invitations</h3>
+        <ul className="entries room-pending">{room.pending.map((email) => <li key={email}>
+          <span>{email}</span><button className="text-button" type="button" disabled={disabled} aria-label={`Cancel invitation for ${email}`}
+            onClick={() => void mutate('cancel_invite', { room_id: id, email }, reload)}>Cancel</button>
+        </li>)}</ul>
+        <button className="secondary" type="button" onClick={() => void copyLink()}><Clipboard size={16} aria-hidden="true" /> Copy room link</button>
+      </>}
+      {notice && <p className="date-line" role="status">{notice}</p>}
+    </RoomDialog>}
+    {confirmLeave && <RoomDialog title="Leave room?" close={() => { setConfirmLeave(false); setError(''); }}>
+      <p className="date-line">Leaving ends access to the room and removes your sharing settings for it.</p>
+      {error && <RoomError error={error} />}
+      <div className="task-actions room-form">
+        <button type="button" className="secondary" disabled={disabled} onClick={() =>
+          void mutate('leave', { room_id: id }, () => { location.hash = roomPath; })}>Confirm leave</button>
+        <button type="button" className="text-button" onClick={() => setConfirmLeave(false)}>Cancel</button>
+      </div>
+    </RoomDialog>}
+  </div>;
+
   return <>
     <a className="text-button back" href={roomPath}><ChevronLeft size={17} aria-hidden="true" /> Shared rooms</a>
     {error && <RoomError error={error} retry={!room ? reload : undefined} />}
-    <p className="sr-only" role="status">{notice}</p>
     {!room && !error && <p className="empty" role="status">Loading room…</p>}
     {room?.status === 'invited' && <section className="panel room-join" aria-labelledby="room-join-title">
       <h1 id="room-join-title">{room.title}</h1>
@@ -150,36 +189,5 @@ export function SharedRooms({ id }: { id?: string }) {
           void mutate('decline', { room_id: id }, () => { location.hash = roomPath; })}>Decline</button>
       </div>
     </section>}
-    {room?.status === 'member' && <>
-      <header className="view-heading room-heading"><div><h1>{room.title}</h1><p>{room.goal}</p></div>
-        {!room.is_owner && (confirmLeave ? <div className="task-actions">
-          <button type="button" className="secondary" disabled={disabled} onClick={() =>
-            void mutate('leave', { room_id: id }, () => { location.hash = roomPath; })}>Confirm leave</button>
-          <button type="button" className="text-button" onClick={() => setConfirmLeave(false)}>Cancel</button>
-        </div> : <button type="button" className="text-button" onClick={() => setConfirmLeave(true)}>Leave room</button>)}
-      </header>
-      <RoomGame room={room.id} members={room.members} />
-      <div className="room-game-invitation">
-          {room.is_owner && <section className="panel" aria-labelledby="room-invite-title">
-            <h2 id="room-invite-title">Invite a friend</h2>
-            <p className="date-line">Use their Google email for the organizer.</p>
-            <form ref={inviteForm} className="form room-form" onSubmit={invite}>
-              <fieldset disabled={disabled}>
-                <label>Google email<input name="email" type="email" maxLength={254} required autoComplete="email" /></label>
-                <button className="secondary" type="submit">Add invitation</button>
-              </fieldset>
-            </form>
-            {room.pending.length > 0 && <>
-              <h3 className="room-pending-title">Pending invitations</h3>
-              <ul className="entries room-pending">{room.pending.map((email) => <li key={email}>
-                <span>{email}</span><button className="text-button" type="button" disabled={disabled} aria-label={`Cancel invitation for ${email}`}
-                  onClick={() => void mutate('cancel_invite', { room_id: id, email }, reload)}>Cancel</button>
-              </li>)}</ul>
-              <button className="secondary" type="button" onClick={() => void copyLink()}><Clipboard size={16} aria-hidden="true" /> Copy room link</button>
-            </>}
-            {notice && <p className="date-line">{notice}</p>}
-          </section>}
-      </div>
-    </>}
   </>;
 }

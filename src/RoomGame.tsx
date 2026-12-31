@@ -1,19 +1,40 @@
-import { useEffect, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from 'react';
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, X } from 'lucide-react';
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { ChevronRight, X } from 'lucide-react';
 import { client, healthReport, snapshot } from './api';
 import { dateLabel, entryTitle, type Entry, type HealthReport } from './model';
 
 type Point = { x: number; y: number };
-type Member = { id: string; name: string; is_you: boolean; is_owner: boolean };
-type Player = Member & { x: number | null; y: number | null };
+export type RoomMember = { id: string; name: string; is_you: boolean; is_owner: boolean };
+type Player = RoomMember & { x: number | null; y: number | null };
 type DailyHealth = NonNullable<Extract<HealthReport, { status: 'connected' }>['today']>;
 type Corner = { resolutions: { title: string; notes: string | null }[]; health: DailyHealth | null };
 type ShareSettings = { resolution_ids: string[]; health_shared_today: boolean };
 
 const movement = { w: 'up', arrowup: 'up', s: 'down', arrowdown: 'down', a: 'left', arrowleft: 'left', d: 'right', arrowright: 'right' } as const;
 type Direction = typeof movement[keyof typeof movement];
-const controls = [{ direction: 'up', Icon: ArrowUp }, { direction: 'left', Icon: ArrowLeft },
-  { direction: 'down', Icon: ArrowDown }, { direction: 'right', Icon: ArrowRight }] as const;
+const gardenMedia = '(min-width: 761px) and (hover: hover) and (pointer: fine)';
+const playerColors = ['#d4c2fc', '#f4aa79', '#9cdeb1', '#e5c46e'];
+const spriteRows = [
+  '....oooo....', '...ohhhho...', '..ohhhhho...', '..ohsssho...', '..osfsfso...', '...ossso....',
+  '....oo......', '..occccco...', '.osclclcso..', '.oscccccso..', '..occccco...', '...oqoqo....', '...oo.oo....',
+];
+const spriteInk: Record<string, string> = {
+  o: '#222430', h: '#51394c', s: '#efb695', f: '#382d35', c: 'var(--player-color)', l: '#fff2d6', q: '#435065',
+};
+const spriteShadow = spriteRows.flatMap((row, y) => [...row].map((pixel, x) =>
+  spriteInk[pixel] ? `${x * 3}px ${y * 3}px ${spriteInk[pixel]}` : '')).filter(Boolean).join(',');
+
+export function useGardenMode() {
+  const [desktop, setDesktop] = useState(() => matchMedia(gardenMedia).matches);
+  useEffect(() => {
+    const media = matchMedia(gardenMedia);
+    const update = () => setDesktop(media.matches);
+    media.addEventListener('change', update);
+    return () => media.removeEventListener('change', update);
+  }, []);
+  return desktop;
+}
+
 const metrics = [
   { key: 'steps', title: 'Steps', field: 'steps', format: (n: number) => n.toLocaleString('en-GB') },
   { key: 'lastNightSleepMinutes', title: 'Last night’s sleep', field: 'sleep', format: (n: number) => `${Math.floor(n / 60)}h ${n % 60}m` },
@@ -28,19 +49,21 @@ async function game<T>(room: string, action: string, payload: object = {}): Prom
   return data as T;
 }
 
-function anchors(members: Member[]) {
+function anchors(members: RoomMember[]) {
   const sorted = [...members].sort((a, b) => Number(b.is_owner) - Number(a.is_owner) || a.id.localeCompare(b.id));
   const across = Math.max(2, Math.ceil(sorted.length / 2));
   return sorted.map((member, index) => ({
-    ...member, index, x: 19 + (index % across) * 62 / (across - 1), y: index < across ? 25 : 74,
+    ...member, index, x: 20 + (index % across) * 60 / (across - 1), y: index < across ? 25 : 70,
   }));
 }
 
 function mapPosition(x: number, y: number, index = 0): CSSProperties {
-  return { left: `${x}%`, top: `${y}%`, '--player-color': ['#9999ff', '#d66853', '#82caba', '#d7b978'][index % 4] } as CSSProperties;
+  return { left: `${x}%`, top: `${y}%`, '--player-color': playerColors[index % playerColors.length] } as CSSProperties;
 }
 
-function RoomDialog({ title, children, close }: { title: string; children: ReactNode; close: () => void }) {
+export function RoomDialog({ title, children, close, closeLabel = 'Close' }: {
+  title: string; children: ReactNode; close: () => void; closeLabel?: string;
+}) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const opener = document.activeElement;
@@ -48,12 +71,12 @@ function RoomDialog({ title, children, close }: { title: string; children: React
     return () => { if (opener instanceof HTMLElement) opener.focus({ preventScroll: true }); };
   }, []);
   return <dialog className="room-corner-dialog" ref={ref} aria-labelledby="room-dialog-title" onCancel={(event) => { event.preventDefault(); close(); }}>
-    <div className="dialog-head"><h2 id="room-dialog-title">{title}</h2><button className="icon-btn" type="button" aria-label="Close corner" onClick={close}><X size={20} /></button></div>
+    <div className="dialog-head"><h2 id="room-dialog-title">{title}</h2><button className="icon-btn" type="button" aria-label={closeLabel} onClick={close}><X size={20} /></button></div>
     {children}
   </dialog>;
 }
 
-function FriendCorner({ room, partner }: { room: string; partner: Member }) {
+function FriendCorner({ room, partner }: { room: string; partner: RoomMember }) {
   const [corner, setCorner] = useState<Corner>();
   const [error, setError] = useState('');
   useEffect(() => {
@@ -93,7 +116,7 @@ function FriendCorner({ room, partner }: { room: string; partner: Member }) {
   </div>;
 }
 
-function ShareWith({ room, partner, resolutions }: { room: string; partner: Member; resolutions: Entry[] }) {
+function ShareWith({ room, partner, resolutions }: { room: string; partner: RoomMember; resolutions: Entry[] }) {
   const [selected, setSelected] = useState<string[]>([]);
   const [healthShared, setHealthShared] = useState(false);
   const [health, setHealth] = useState<DailyHealth>();
@@ -181,7 +204,7 @@ function ShareWith({ room, partner, resolutions }: { room: string; partner: Memb
   </div>;
 }
 
-function MyCorner({ room, members }: { room: string; members: Member[] }) {
+function MyCorner({ room, members }: { room: string; members: RoomMember[] }) {
   const [resolutions, setResolutions] = useState<Entry[]>();
   const [recipient, setRecipient] = useState(members[0]?.id ?? '');
   const [error, setError] = useState('');
@@ -203,7 +226,33 @@ function MyCorner({ room, members }: { room: string; members: Member[] }) {
   </div>;
 }
 
-export function RoomGame({ room, members }: { room: string; members: Member[] }) {
+function CornerDialog({ room, person, members, close }: {
+  room: string; person: RoomMember; members: RoomMember[]; close: () => void;
+}) {
+  return <RoomDialog title={person.is_you ? 'My corner sharing' : `${person.name}’s corner`} close={close} closeLabel="Close corner">
+    {person.is_you ? <MyCorner room={room} members={members.filter((member) => !member.is_you)} />
+      : <FriendCorner room={room} partner={person} />}
+  </RoomDialog>;
+}
+
+export function RoomDirectory({ room, members }: { room: string; members: RoomMember[] }) {
+  const [open, setOpen] = useState<RoomMember>();
+  const ordered = [...members].sort((a, b) => Number(b.is_you) - Number(a.is_you));
+  return <section className="garden-directory" aria-label="Member corners">
+    <h2>Corners</h2>
+    <ul className="entries">{ordered.map((member, index) => <li key={member.id}>
+      <button className="garden-member" type="button" onClick={() => setOpen(member)}>
+        <span className="garden-member-swatch" style={{ backgroundColor: playerColors[index % playerColors.length] }} aria-hidden="true" />
+        <span><strong>{member.is_you ? 'Your corner' : member.name}</strong>
+          <small>{member.is_you ? 'Manage sharing' : 'View shared resolutions and health'}</small></span>
+        <ChevronRight className="garden-member-arrow" size={18} aria-hidden="true" />
+      </button>
+    </li>)}</ul>
+    {open && <CornerDialog room={room} person={open} members={members} close={() => setOpen(undefined)} />}
+  </section>;
+}
+
+export function RoomGame({ room, members }: { room: string; members: RoomMember[] }) {
   const [players, setPlayers] = useState<Player[]>([]);
   const online = players.length ? players : members;
   const corners = anchors(online);
@@ -211,17 +260,11 @@ export function RoomGame({ room, members }: { room: string; members: Member[] })
   const [position, setPosition] = useState<Point>({ x: own?.x ?? 50, y: (own?.y ?? 60) + 10 });
   const point = useRef(position);
   const directions = useRef(new Set<Direction>());
-  const pointerStart = useRef(new Map<number, number>());
-  const [open, setOpen] = useState<Member>();
+  const [open, setOpen] = useState<RoomMember>();
   const [connectionError, setConnectionError] = useState(false);
   const nearest = corners.find((corner) => Math.hypot(corner.x - position.x, corner.y - position.y) <= 14);
-  const interact = useRef<() => void>(() => {});
-  interact.current = () => {
-    if (nearest) {
-      directions.current.clear();
-      setOpen(nearest);
-    }
-  };
+  const interact = useRef<RoomMember>();
+  interact.current = nearest;
 
   useEffect(() => {
     let frame = 0;
@@ -235,11 +278,14 @@ export function RoomGame({ room, members }: { room: string; members: Member[] })
       if (dx || dy) {
         const length = Math.hypot(dx, dy);
         const { x, y } = point.current;
-        point.current = {
+        const next = {
           x: Math.max(5, Math.min(95, x + dx * dt * .044 / length)),
           y: Math.max(10, Math.min(90, y + dy * dt * .062 / length)),
         };
-        setPosition(point.current);
+        if (next.x !== x || next.y !== y) {
+          point.current = next;
+          setPosition(next);
+        }
       }
       frame = requestAnimationFrame(animate);
     };
@@ -249,10 +295,16 @@ export function RoomGame({ room, members }: { room: string; members: Member[] })
 
   useEffect(() => {
     const keydown = (event: KeyboardEvent) => {
-      if (open || event.ctrlKey || event.metaKey || event.altKey || (event.target instanceof HTMLElement &&
+      if (open || document.querySelector('dialog[open]') || event.ctrlKey || event.metaKey || event.altKey || (event.target instanceof HTMLElement &&
         (event.target.matches('input, textarea, select') || event.target.isContentEditable))) return;
       const key = event.key.toLowerCase();
-      if (key === 'e') { if (!event.repeat) interact.current(); return; }
+      if (key === 'e') {
+        if (!event.repeat && interact.current) {
+          directions.current.clear();
+          setOpen(interact.current);
+        }
+        return;
+      }
       const direction = movement[key as keyof typeof movement];
       if (!direction) return;
       event.preventDefault();
@@ -287,67 +339,32 @@ export function RoomGame({ room, members }: { room: string; members: Member[] })
     return () => { active = false; clearTimeout(timer); };
   }, [room]);
 
-  function nudge(direction: Direction) {
-    const x = point.current.x + (direction === 'right' ? 5 : direction === 'left' ? -5 : 0);
-    const y = point.current.y + (direction === 'down' ? 6 : direction === 'up' ? -6 : 0);
-    point.current = { x: Math.max(5, Math.min(95, x)), y: Math.max(10, Math.min(90, y)) };
-    setPosition(point.current);
-  }
-
-  function press(event: PointerEvent<HTMLButtonElement>, direction: Direction) {
-    event.currentTarget.setPointerCapture(event.pointerId);
-    pointerStart.current.set(event.pointerId, performance.now());
-    directions.current.add(direction);
-  }
-
-  function release(event: PointerEvent<HTMLButtonElement>, direction: Direction) {
-    const started = pointerStart.current.get(event.pointerId);
-    pointerStart.current.delete(event.pointerId);
-    directions.current.delete(direction);
-    if (event.type === 'pointerup' && started !== undefined && performance.now() - started < 120) nudge(direction);
-  }
-
-  return <section className="room-game" aria-label="Walk around the shared room">
-    <div className="game-header">
-      <span className="date-line">WASD or arrows to move · E to interact</span>
-      <button className="secondary" type="button" onClick={() => own && setOpen(own)}>My sharing</button>
-    </div>
-    {connectionError && <p className="feedback error" role="status">Live positions are reconnecting…</p>}
-    <div className="game-floor" aria-hidden="true">
-      <div className="game-window" /><div className="game-mat" />
-      {corners.map((corner) => <div key={corner.id} className={nearest?.id === corner.id ? 'game-corner nearby' : 'game-corner'}
-        style={mapPosition(corner.x, corner.y, corner.index)}>
-        <div className="game-desk"><span /><i /></div><span className="game-corner-name">{corner.is_you ? 'Your corner' : corner.name}</span>
-      </div>)}
-      {corners.map((corner) => {
-        const player = players.find((other) => other.id === corner.id);
-        const x = corner.is_you ? position.x : player?.x ?? corner.x;
-        const y = corner.is_you ? position.y : player?.y ?? corner.y + 12;
-        return <div key={corner.id} className={corner.is_you ? 'game-avatar you' : player?.x != null ? 'game-avatar remote' : 'game-avatar away'}
-          style={mapPosition(x, y, corner.index)}>
-          <span className="avatar-head" /><span className="avatar-body" /><span className="avatar-feet" />
-          <span className="avatar-name">{corner.is_you ? 'You' : player?.x != null ? corner.name : `${corner.name} · away`}</span>
-        </div>;
-      })}
-    </div>
-    <div className="game-controls">
-      <div className="game-pad" role="group" aria-label="Movement controls">
-        {controls.map(({ direction, Icon }) => <button key={direction} type="button" className="secondary" aria-label={`Move ${direction}`}
-          onPointerDown={(event) => press(event, direction)}
-          onLostPointerCapture={(event) => release(event, direction)}
-          onPointerUp={(event) => release(event, direction)}
-          onPointerCancel={(event) => release(event, direction)}
-          onClick={(event) => { if (event.detail === 0) nudge(direction); }}>
-          <Icon size={18} aria-hidden="true" /></button>)}
-      </div>
-      <div className="game-interact">
-        <span className="date-line" aria-live="polite">{nearest ? (nearest.is_you ? 'Your corner' : `${nearest.name}’s corner`) : 'Walk up to a corner'}</span>
-        <button className="primary" type="button" disabled={!nearest} onClick={() => interact.current()}>Interact <kbd>E</kbd></button>
+  return <section className="room-game" aria-label="Walk around the shared garden" aria-describedby="garden-controls">
+    <div className="garden-stage">
+      <div className="game-floor" aria-hidden="true">
+        <img className="garden-art" src={`${import.meta.env.BASE_URL}shared-garden.webp`} alt="" draggable={false} />
+        {corners.map((corner) => <div key={corner.id} className={nearest?.id === corner.id ? 'game-corner nearby' : 'game-corner'}
+          style={mapPosition(corner.x, corner.y, corner.index)}>
+          <span className="game-corner-name">{corner.is_you ? 'Your corner' : corner.name}</span>
+        </div>)}
+        {corners.map((corner) => {
+          const player = players.find((other) => other.id === corner.id);
+          const x = corner.is_you ? position.x : player?.x ?? corner.x;
+          const y = corner.is_you ? position.y : player?.y ?? corner.y + 12;
+          return <div key={corner.id} className={corner.is_you ? 'game-avatar you' : player?.x != null ? 'game-avatar remote' : 'game-avatar away'}
+            style={mapPosition(x, y, corner.index)}>
+            <span className="avatar-sprite" style={{ boxShadow: spriteShadow }} />
+            <span className="avatar-name">{corner.is_you ? 'You' : player?.x != null ? corner.name : `${corner.name} · away`}</span>
+          </div>;
+        })}
       </div>
     </div>
-    {open && <RoomDialog title={open.is_you ? 'My corner sharing' : `${open.name}’s corner`} close={() => setOpen(undefined)}>
-      {open.is_you ? <MyCorner room={room} members={online.filter((member) => !member.is_you)} />
-        : <FriendCorner room={room} partner={open} />}
-    </RoomDialog>}
+    <div className="garden-controls">
+      <p id="garden-controls"><kbd>WASD</kbd> or <kbd>↑ ↓ ← →</kbd> <span>Move</span><kbd>E</kbd> <span>Open corner</span></p>
+      <p className="garden-location" aria-live="polite">
+        {connectionError ? 'Reconnecting…' : nearest ? (nearest.is_you ? 'Your corner' : `${nearest.name}’s corner`) : 'Walk up to a corner'}
+      </p>
+    </div>
+    {open && <CornerDialog room={room} person={open} members={online} close={() => setOpen(undefined)} />}
   </section>;
 }
