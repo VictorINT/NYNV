@@ -16,12 +16,15 @@ Deno.serve(async (request) => {
     ['startup_save', 'save'], ['startup_list', 'list'], ['startup_get', 'get'],
   ]);
   const startup = startupActions.get(body?.action);
-  if (!startup && !['domains', 'search', 'get', 'save'].includes(body?.action)) {
+  const focus = body?.action === 'focus_create_activity';
+  if (!focus && !startup && !['domains', 'search', 'get', 'save'].includes(body?.action)) {
     return reply({ error: 'Operațiune necunoscută.' }, 400);
   }
-  const { data, error } = await database().rpc(startup ? 'organizer_startups' : 'organizer', { action: startup ?? body.action, payload: body.payload ?? {} });
+  const { data, error } = await database().rpc(focus ? 'organizer_focus' : startup ? 'organizer_startups' : 'organizer', {
+    action: focus ? 'create_activity' : startup ?? body.action, payload: body.payload ?? {},
+  });
   if (error) return reply({ error: error.code === '42501'
     ? 'Conectează mai întâi contul Google autorizat în aplicație.'
-    : startup && error.code === 'P0001' ? error.message : 'Organizatorul nu a putut procesa cererea.' }, error.code === '42501' ? 403 : 400);
+    : (startup || focus) && error.code === 'P0001' ? error.message : 'Organizatorul nu a putut procesa cererea.' }, error.code === '42501' ? 403 : 400);
   return reply({ data });
 });

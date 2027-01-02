@@ -598,3 +598,34 @@ html:has(.room-visit[data-garden]) { overflow: hidden; overscroll-behavior: none
 @media (prefers-reduced-motion: reduce) {
   .game-avatar.remote { transition: none; }
 }
+
+.focus-dot { background: var(--accent); }
+.focus-slot-link {
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 12px;
+  padding: 12px 15px; background: var(--accent-surface); border: 1px solid var(--accent-line); border-radius: var(--radius);
+  text-decoration: none; overflow-wrap: anywhere;
+}
+.focus-slot-link:hover { border-color: var(--accent-hover); }
+.focus-slot-link svg, .focus-slot-meta svg { color: var(--accent-hover); }
+.focus-slot-link .date-line { display: block; }
+.focus-layout { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, .85fr); align-items: start; gap: 18px; }
+.focus-editor { max-width: 700px; margin-bottom: 18px; }
+.focus-form { margin-top: 12px; }
+.focus-form button { justify-self: start; }
+.focus-day .section-head { flex-wrap: wrap; }
+.focus-slot-meta { display: flex; align-items: center; gap: 8px; color: var(--accent-hover); margin-bottom: 12px; }
+.focus-selection { margin-block: 12px; padding: 12px; border: 1px solid var(--accent-line); border-radius: 9px; background: var(--accent-surface); overflow-wrap: anywhere; }
+.focus-selection .task-actions { margin-top: 10px; }
+.focus-complete { display: inline-flex; gap: 5px; align-items: center; color: var(--accent-hover); font-size: .85rem; }
+.focus-choices ul { display: grid; gap: 7px; margin-top: 8px; }
+.focus-choice { display: flex; align-items: center; justify-content: space-between; gap: 8px; text-align: left; width: 100%; padding: 9px 12px; overflow-wrap: anywhere; }
+.focus-choice small { display: block; color: var(--muted); font-weight: 400; }
+.focus-choice svg { flex: none; color: var(--accent-hover); }
+.focus-activities { margin-top: 10px; }
+.focus-activities li { padding-block: 9px; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+.focus-activities li > div { display: flex; justify-content: space-between; gap: 8px; }
+.focus-activities .date-line { flex: none; }
+.focus-activities progress { width: 100%; accent-color: var(--accent); }
+@media (max-width: 760px) {
+  .focus-layout { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+}

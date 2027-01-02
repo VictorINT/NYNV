@@ -7,6 +7,7 @@ import {
 import { dateLabel, dateOf, domainLabel, entryNotes, entryTitle, kinds, locale, openDependencies, orderScheduled, searchText, sportLabels, sportOf, timeLabel, urgentFirst, weekOf, type Entry, type Goal, type Snapshot } from './model';
 import type { FormOptions } from './EntryForm';
 import { entryHref, openEntry } from './navigation';
+import { FocusSlotLink, useFocus } from './FocusSessions';
 
 export const navigation = [
   { path: 'azi', name: 'Today', icon: Sun }, { path: 'domenii', name: 'Areas', icon: Layers3 },
@@ -142,6 +143,7 @@ function Progress({ data, date, onGoal }: Pick<ViewProps, 'data' | 'date' | 'onG
 
 export function Today({ data, date, onToggle, onGoal }: ViewProps) {
   const dateKey = date.toString();
+  const { data: focus } = useFocus(dateKey, dateKey);
   const week = weekOf(date);
   const overdue = data.entries.filter((entry) => entry.kind === 'task' && entry.day && entry.day < dateKey && !entry.done)
     .sort((a, b) => urgentFirst(a, b) || orderScheduled(a, b));
@@ -176,6 +178,7 @@ export function Today({ data, date, onToggle, onGoal }: ViewProps) {
         </section>
       </div>
       <div className="today-side">
+        {focus?.slots[0] && <FocusSlotLink slot={focus.slots[0]} />}
         <section className="agenda" aria-labelledby="today-upcoming">
           <div className="section-head"><h2 id="today-upcoming">Upcoming</h2></div>
           <nav className="weekstrip" aria-label="Current week">
@@ -274,6 +277,9 @@ export function Calendar({ data, date, onToggle, onGoal, selected }: ViewProps &
   const checkIns = goalCheckIns(data.entries);
   const start = weekOf(monthFirst)[0];
   const slots = Math.ceil((monthFirst.dayOfWeek - 1 + monthFirst.daysInMonth) / 7) * 7;
+  const { data: focus, error: focusError } = useFocus(start.toString(), start.add({ days: slots - 1 }).toString());
+  const focusDays = new Map(focus?.slots.map((slot) => [slot.day, slot]));
+  const activeSlot = focusDays.get(active.toString());
   const scheduled = data.entries.filter((entry) => (entry.kind === 'event' || entry.kind === 'task') && dateOf(entry)).sort(orderScheduled);
   const byDay = new Map<string, Entry[]>();
   for (const entry of scheduled) {
@@ -281,7 +287,7 @@ export function Calendar({ data, date, onToggle, onGoal, selected }: ViewProps &
     byDay.set(day, [...(byDay.get(day) ?? []), entry]);
   }
   return <>
-    <header className="view-heading"><h1>Calendar</h1></header>
+    <header className="view-heading"><h1>Calendar</h1><a className="secondary" href={`#focus/${active}`}>Focus sessions</a></header>
     <div className="calendar-layout">
       <section className="panel calendar-panel">
         <div className="section-head">
@@ -304,6 +310,7 @@ export function Calendar({ data, date, onToggle, onGoal, selected }: ViewProps &
             const details = [
               dateLabel(key), count && `${count} ${count === 1 ? 'entry' : 'entries'}`,
               sportsCount && `${sportsCount} ${sportsCount === 1 ? 'sports event' : 'sports events'}`,
+              focusDays.has(key) && 'Focus session',
               workouts && `${workouts} ${workouts === 1 ? 'workout' : 'workouts'} logged`, nutrition && 'Nutrition logged',
             ].filter(Boolean);
             return <a key={key} className={day.month === active.month ? '' : 'outside'} href={`#calendar/${day}`}
@@ -311,6 +318,7 @@ export function Calendar({ data, date, onToggle, onGoal, selected }: ViewProps &
               <span>{day.day}</span>
               <span className="calendar-markers" aria-hidden="true">
                 {count > 0 && <span className={sportsCount ? 'day-dot sports-dot' : 'day-dot'} />}
+                {focusDays.has(key) && <span className="day-dot focus-dot" />}
                 {workouts > 0 && <Dumbbell className="marker-gym" size={12} />}
                 {nutrition > 0 && <Leaf className="marker-nutrition" size={12} />}
               </span>
@@ -320,12 +328,15 @@ export function Calendar({ data, date, onToggle, onGoal, selected }: ViewProps &
         <ul className="calendar-legend">
           <li><span className="day-dot" />Scheduled</li>
           <li><span className="day-dot sports-dot" />Sports</li>
+          <li><span className="day-dot focus-dot" />Focus</li>
           {weeklyGoals.map(({ key, label, icon: Icon }) => <li key={key}>
             <Icon className={`marker-${key}`} size={15} aria-hidden="true" />{label}
           </li>)}
         </ul>
       </section>
       <div className="calendar-side">
+        {activeSlot && <FocusSlotLink slot={activeSlot} />}
+        {focusError && <p className="date-line" role="status">Focus sessions could not load.</p>}
         <GoalTracker active={active} todayDate={date} checkIns={checkIns} onGoal={onGoal} />
         <section className="panel">
           <div className="section-head"><h2>{dateLabel(active.toString())}</h2>

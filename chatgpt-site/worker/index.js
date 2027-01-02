@@ -62,6 +62,18 @@ export const tools = [
     annotations: writes,
   },
   {
+    name: 'planifica_activitate', title: 'Împarte o activitate în bucăți',
+    description: 'Adaugă o activitate în Focus sessions. Pentru podcasturi și clipuri cu durată cunoscută, trimite total_minutes și chunk_minutes. Pentru un tutorial sau un obiectiv cu etape, trimite steps cu titluri concrete în ordinea parcurgerii și minute estimate. Trimite doar linkul sursă real, când există. Activitatea devine o opțiune pentru sesiunile flexibile din calendar. Confirmă doar după salvare și returnează linkul.',
+    inputSchema: object({
+      request_id: requestId, title: text(200), source_url: source,
+      total_minutes: { type: 'integer', minimum: 1, maximum: 1440 },
+      chunk_minutes: { type: 'integer', minimum: 1, maximum: 180 },
+      steps: { type: 'array', minItems: 1, maxItems: 120, items: object({
+        label: text(200), minutes: { type: 'integer', minimum: 1, maximum: 180 },
+      }, ['label', 'minutes']) },
+    }, ['request_id', 'title']), annotations: writes,
+  },
+  {
     name: 'modifica_intrare', title: 'Modifică o intrare existentă',
     description: 'Modifică o intrare după ID. Caută intrarea înainte dacă nu cunoști ID-ul și cere o clarificare dacă rezultatul este ambiguu. Trimite doar câmpurile cerute. Poți schimba titlul, domeniul, notițele sau tipul, seta termenul ori elimina termenul, modifica Story points, urgența, motivul și dependențele, finaliza sau redeschide un task. Pentru amânarea sau eliminarea termenului de pe un task deschis, cere motivul utilizatorului dacă lipsește. Pentru un task nou sau pentru un pas următor, folosește salveaza_intrari. Confirmă modificarea doar după succes și include linkul.',
     inputSchema: editEntry, annotations: writes,
@@ -182,6 +194,13 @@ async function runTool(params, env) {
       payload = { items: [args] };
       break;
     }
+    case 'planifica_activitate':
+      action = 'focus_create_activity';
+      payload = {
+        request_id: args.request_id, title: args.title, source_url: args.source_url,
+        ...(args.steps === undefined ? { total_minutes: args.total_minutes, chunk_minutes: args.chunk_minutes } : { steps: args.steps }),
+      };
+      break;
     case 'salveaza_idee_startup':
       action = 'startup_save';
       payload = { request_id: args.request_id, title: args.title, summary: args.summary, documents: args.documents };
@@ -210,6 +229,12 @@ async function runTool(params, env) {
   if (!response.ok) return toolResponse(result.error ?? 'Organizatorul nu a răspuns.', true);
   const base = env.ORGANIZER_APP_URL;
   const data = result.data;
+  if (action === 'focus_create_activity') {
+    if (typeof data !== 'string') return toolResponse('Activitatea nu a putut fi salvată.', true);
+    const url = new URL(base);
+    url.hash = 'focus';
+    return toolResponse({ id: data, title: args.title, url: url.href });
+  }
   if (action === 'startup_list') return toolResponse(data.map((idea) => withLink(idea, base, 'startups')));
   if (action === 'startup_save' || action === 'startup_get') return data
     ? toolResponse(withLink(data, base, 'startups')) : toolResponse('Ideea nu există.', true);

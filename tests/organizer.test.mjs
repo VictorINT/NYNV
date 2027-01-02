@@ -43,7 +43,7 @@ before(async () => {
       select current_setting('request.jwt.claim.role', true)
     $$;
   `);
-  for (const migration of ['20261225193900_organizer.sql', '20261225193914_reminders.sql', '20261226162414_organizer_google_health.sql', '20261226165838_organizer_startup_ideas.sql', '20261227210834_organizer_recovery.sql', '20261227211349_organizer_recovery_lock.sql', '20261228140729_organizer_task_workflow.sql', '20261228143610_organizer_journal.sql', '20261228151348_organizer_weekly_review.sql', '20261229214241_organizer_task_urgency.sql', '20261230134002_organizer_invited_accounts.sql', '20261230143320_organizer_shared_rooms.sql', '20261230144055_organizer_room_game.sql']) {
+  for (const migration of ['20261225193900_organizer.sql', '20261225193914_reminders.sql', '20261226162414_organizer_google_health.sql', '20261226165838_organizer_startup_ideas.sql', '20261227210834_organizer_recovery.sql', '20261227211349_organizer_recovery_lock.sql', '20261228140729_organizer_task_workflow.sql', '20261228143610_organizer_journal.sql', '20261228151348_organizer_weekly_review.sql', '20261229214241_organizer_task_urgency.sql', '20261230134002_organizer_invited_accounts.sql', '20261230143320_organizer_shared_rooms.sql', '20261230144055_organizer_room_game.sql', '20270102164912_organizer_focus_sessions.sql']) {
     await db.exec(await readFile(new URL(`../supabase/migrations/${migration}`, import.meta.url), 'utf8'));
   }
   await db.query("insert into auth.users values ($1,'owner@example.test',now()),($2,'other@example.test',now())", [owner, other]);
@@ -213,6 +213,7 @@ test('Site MCP rejects other accounts and returns the persisted event link to th
   const names = (await post(null, 'tools/list')).result.tools.map(({ name }) => name);
   assert.ok(names.includes('salveaza_idee_startup'));
   assert.ok(names.includes('modifica_intrare'));
+  assert.ok(names.includes('planifica_activitate'));
   assert.equal((await post('other@example.test', 'tools/call', { name: 'lista_domenii' })).result.isError, true);
   context.mock.method(globalThis, 'fetch', async (url, init) => {
     assert.equal(url.href, env.ORGANIZER_BACKEND_URL + '/functions/v1/chat');
@@ -220,6 +221,10 @@ test('Site MCP rejects other accounts and returns the persisted event link to th
     const { action, payload } = JSON.parse(init.body);
     if (action.startsWith('startup_')) {
       const result = await db.query('select organizer_startups($1,$2) as data', [action.slice(8), payload]);
+      return Response.json(result.rows[0]);
+    }
+    if (action === 'focus_create_activity') {
+      const result = await db.query("select organizer_focus('create_activity',$1) as data", [payload]);
       return Response.json(result.rows[0]);
     }
     return Response.json({ data: await organizer(action, payload) });
@@ -288,6 +293,13 @@ test('Site MCP rejects other accounts and returns the persisted event link to th
   });
   assert.equal(updatedResolution.entry.notes, 'Pick a race in autumn.');
   assert.equal(updatedResolution.entry.kind, 'resolution');
+  const focusRequest = { request_id: randomUUID(), title: 'Learn the basics of SQL', steps: [
+    { label: 'Run the first SELECT query', minutes: 15 }, { label: 'Add a WHERE clause', minutes: 20 },
+  ] };
+  const focusActivity = await call('planifica_activitate', focusRequest);
+  assert.equal(focusActivity.id, focusRequest.request_id);
+  assert.equal(focusActivity.url, env.ORGANIZER_APP_URL + '#focus');
+  assert.deepEqual(await call('planifica_activitate', focusRequest), focusActivity);
   const saved = await call('salveaza_idee_startup', idea);
   assert.equal(saved.url, env.ORGANIZER_APP_URL + '#startups/' + idea.request_id);
   assert.equal((await call('lista_idei_startup'))[0].id, saved.id);
@@ -763,4 +775,67 @@ test('room corners share only selected resolutions and same-day health with the 
   await role('authenticated', other);
   await room('accept', { room_id });
   assert.deepEqual(await game('corner', { room_id, partner_id: owner }), { resolutions: [], health: null });
+});
+
+test('focus sessions split activities into ordered pieces and preserve the other choices on the calendar', async () => {
+  const focus = async (action, payload = {}) =>
+    (await db.query('select organizer_focus($1,$2) as data', [action, payload])).rows[0].data;
+  const { day, tomorrow, last } = (await db.query(`select t::text as day, (t + 1)::text as tomorrow, (t + 2)::text as last
+    from (select (now() at time zone 'Europe/Bucharest')::date as t) current_day`)).rows[0];
+  const range = { from: day, through: last, include_activities: true };
+  const read = () => focus('read', range);
+  const podcast = { request_id: randomUUID(), title: 'Consulting podcast', total_minutes: 45, chunk_minutes: 20 };
+  const tutorial = { request_id: randomUUID(), title: 'SQL tutorial', steps: [
+    { label: 'Set up the database', minutes: 25 }, { label: 'Write a first query', minutes: 20 },
+  ] };
+  await role('anon');
+  await assert.rejects(read(), { code: '42501' });
+  await role('authenticated', owner);
+  await assert.rejects(db.exec('select * from organizer_private.focus_slots'), { code: '42501' });
+  assert.equal(await focus('create_activity', podcast), podcast.request_id);
+  assert.equal(await focus('create_activity', podcast), podcast.request_id);
+  assert.equal(await focus('create_activity', tutorial), tutorial.request_id);
+  await assert.rejects(focus('create_activity', { ...podcast, title: 'Conflicting retry' }), /already been used/);
+  const getActivity = (data, id) => data.activities.find((item) => item.id === id);
+  const slotPlan = { from: day, through: last, time: '19:30', minutes: 30 };
+  assert.equal(await focus('schedule', slotPlan), 3);
+  assert.equal(await focus('schedule', slotPlan), 3);
+  let report = await read();
+  assert.equal(report.slots.length, 3);
+  assert.deepEqual(getActivity(report,podcast.request_id).next, { position: 1, minutes: 20, label: null, offset_minutes: 0 });
+  assert.equal(getActivity(report,tutorial.request_id).next.label, 'Set up the database');
+  const first = { day, activity_id: podcast.request_id, position: 1 };
+  await assert.rejects(focus('choose', { ...first, day: tomorrow }), /on the day/);
+  await assert.rejects(focus('choose', { ...first, position: 2 }), /no longer available/);
+  await assert.rejects(focus('complete', first), /Choose this piece/);
+  const alternate = { day, activity_id: tutorial.request_id, position: 1 };
+  await focus('choose', alternate);
+  await focus('choose', first);
+  assert.equal(await focus('schedule', { ...slotPlan, time: '20:00' }), 2);
+  assert.equal((await read()).slots[0].time, '19:30');
+  assert.equal(await focus('complete', first), true);
+  assert.equal(await focus('complete', first), true);
+  await assert.rejects(focus('choose', alternate), /already complete/);
+  report = await read();
+  assert.equal(report.slots[0].completed, true);
+  assert.equal(report.slots[0].title, podcast.title);
+  assert.equal(report.slots[1].activity_id, null);
+  const nextPodcast = getActivity(report,podcast.request_id);
+  assert.equal(nextPodcast.done, 1);
+  assert.equal(nextPodcast.total, 3);
+  assert.equal(nextPodcast.next.offset_minutes, 20);
+  assert.equal(getActivity(report,tutorial.request_id).done, 0);
+  assert.equal(getActivity(report,tutorial.request_id).next.position, 1);
+
+  await db.exec('reset role');
+  const tail = (await db.query('select minutes from organizer_private.focus_pieces where owner_id=$1 and activity_id=$2 and position=3',
+    [owner, podcast.request_id])).rows[0];
+  assert.equal(tail.minutes, 5);
+  await db.exec("insert into organizer_private.invitations(email) values ('other@example.test') on conflict do nothing");
+  await role('authenticated', other);
+  assert.deepEqual(await read(), { slots: [], activities: [] });
+  await focus('schedule', { from: day, through: day, time: '19:00', minutes: 30 });
+  await assert.rejects(focus('choose', first), /no longer available/);
+  await role('service_role');
+  await assert.rejects(read(), { code: '42501' });
 });

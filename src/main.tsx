@@ -13,6 +13,7 @@ import { Tasks, TaskDetails } from './Tasks';
 import { WeeklyReview } from './WeeklyReview';
 import { YearOverview } from './YearOverview';
 import { SharedRooms } from './SharedRooms';
+import { FocusPage } from './FocusSessions';
 import { calendarEventHref, dateLabel, domainLabel, entryNotes, entryTitle, kinds, locale, sportLabels, sportOf, timeLabel, today, weekOf, type Entry, type Goal, type Snapshot, type TaskRelation } from './model';
 import { entryHref, entryReturn, openEntry } from './navigation';
 import './style.css';
@@ -226,9 +227,13 @@ function EntryDetail({ entry, data, onEdit, onToggle, onFollowUp, onLogReason }:
     {entry ? <>
       <header className="view-heading detail-heading"><div><p className="date-line">{sport ? `Fun · ${sport === 'other' ? 'Sports' : sportLabels[sport]}` : kinds[entry.kind]}{domain ? ` · ${domainLabel(domain)}` : ''}</p>
         <h1>{entryTitle(entry)}</h1></div>
-        {!(entry.kind === 'checkin' && entry.goal_key) && <button className="secondary" onClick={onEdit}>
-          {entry.kind === 'inbox' ? 'Edit or move' : 'Edit'}
-        </button>}
+        <div className="task-actions">
+          {(entry.kind === 'task' || entry.kind === 'watch' || entry.kind === 'resolution') &&
+            <a className="secondary" href={`#focus/${today()}/${entry.id}`}>Plan activity</a>}
+          {!(entry.kind === 'checkin' && entry.goal_key) && <button className="secondary" onClick={onEdit}>
+            {entry.kind === 'inbox' ? 'Edit or move' : 'Edit'}
+          </button>}
+        </div>
       </header>
       <section className="panel detail-body">
         <dl>
@@ -380,7 +385,7 @@ function App() {
   };
 
   const page = navigation.some(({ path }) => path === route[0]) ||
-    ['cauta', 'intrare', 'tasks', 'review', 'year', 'getting-started'].includes(route[0])
+    ['cauta', 'intrare', 'tasks', 'review', 'year', 'focus', 'getting-started'].includes(route[0])
     ? route[0] : 'azi';
   const selected = route[1] || '';
   const reviewWeek = page === 'review' ? weekOf(calendarDate(selected, date))[0] : undefined;
@@ -426,7 +431,8 @@ function App() {
           <a className="search-link icon-btn" href="#cauta" aria-label="Search"><Search size={19} /></a>
           <button className="icon-btn" onClick={() => setModal('push')} aria-label="Notifications"><Bell size={20} /></button>
           <button className="icon-btn" type="button" onClick={() => setModal('account')} aria-label="Account"><CircleUserRound size={20} /></button>
-          {!recoveryArea && !journalArea && !roomsArea && page !== 'year' && <button className="primary add" disabled={!data} onClick={() => onAdd(addOptions)}><Plus size={19} /> Add</button>}
+          {!recoveryArea && !journalArea && !roomsArea && page !== 'year' && page !== 'focus' &&
+            <button className="primary add" disabled={!data} onClick={() => onAdd(addOptions)}><Plus size={19} /> Add</button>}
         </div>
       </div>
     </header>
@@ -461,6 +467,8 @@ function App() {
           </> : <Domains {...props} selected={selected} newDomain={() => setModal('domain')}
             summary={healthArea ? <HealthDashboard /> : undefined} />
             : page === 'calendar' ? <Calendar {...props} selected={selected} />
+            : page === 'focus' ? <FocusPage key={route.join('/')} active={calendarDate(selected, date)} today={date}
+              suggested={data.entries.find((item) => item.id === route[2])} />
             : page === 'year' ? <YearOverview data={data} today={date} onAdd={() => onAdd({ kind: 'resolution' })} />
             : page === 'inbox' ? <Collection title="Inbox" entries={data.entries.filter((item) => item.kind === 'inbox')} onToggle={onToggle} />
             : page === 'de-vazut' ? <Watchlist entries={data.entries} onToggle={onToggle} />
